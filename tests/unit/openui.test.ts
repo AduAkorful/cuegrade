@@ -1,0 +1,239 @@
+import { describe, expect, it } from "vitest";
+import { GenRequest, aliasIntent, buildContext, type GenContext } from "@/openui/context";
+import { guard } from "@/openui/guard";
+import { answerByRules, ideas, program, type Scene } from "@/openui/standard";
+import schema from "@/openui/generated/schema.json";
+import { checkConfiguration } from "@/engine/routes";
+import { alignTime, comparable } from "@/proof/align";
+import { SAMPLES, sampleContract, sampleOrder } from "@/state/sample";
+import { receiptMarkdown } from "@/state/export";
+import { captured, snap, src, want } from "../helpers";
+
+const S = snap([src("src_host", { name: "Host" }), src("src_guest", { name: "Guest", monitor: "only" })]);
+const ctx = (p: Partial<GenContext> = {}): GenContext => ({
+  ...buildContext({
+    snapshot: S,
+    assertions: [],
+    config: [],
+    latest: null,
+    hasBefore: false,
+    aliases: false,
+  }),
+  ...p,
+});
+const heard = () => ctx({ sources: ctx().sources.map((s) => ({ ...s, heardAtDb: -20 })) });
+const g = (p: string, c = ctx()) => guard(p, schema as never, c);
+const GOOD = `root = Stage([r1], panel, "The guest goes on track 1.")\nr1 = Requirement("src_guest", 1, "present")\npanel = Panel("Guest is missing", [fix], "src_guest")\nfix = FixRoute("src_guest")`;
+
+describe("guard", () => {
+  it("accepts a valid program and keeps requirements unconfirmed", () => {
+    const r = g(GOOD);
+    expect(r.problems).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(r.panel).toEqual({ title: "Guest is missing", about: "src_guest" });
+    expect(r.requirements).toMatchObject([
+      { sourceId: "src_guest", track: 1, expectation: "present", confirmed: false, origin: "model-proposed" },
+    ]);
+  });
+  it.each<[string, string, RegExp, GenContext?]>([
+    [
+      "unknown requirement source",
+      GOOD.replace('Requirement("src_guest"', 'Requirement("src_evil"'),
+      /unknown source/,
+    ],
+    ["unknown control source", GOOD.replace('FixRoute("src_guest")', 'FixRoute("nope")'), /unknown source/],
+    ["unknown panel source", GOOD.replace('[fix], "src_guest"', '[fix], "nope"'), /unknown source/],
+    ["a track that isn't recorded", GOOD.replace('"src_guest", 1', '"src_guest", 6'), /isn't recorded/],
+    [
+      "contradiction",
+      GOOD.replace("[r1]", "[r1, r2]") + `\nr2 = Requirement("src_guest", 1, "absent")`,
+      /both present and absent/,
+    ],
+    ["undefined reference", GOOD.replace("[fix]", "[fix, ghost]"), /never defined/],
+    [
+      "a level without a recording",
+      `root = Stage([], p)\np = Panel("x", [l], "src_guest")\nl = Level("src_guest", "src_host")`,
+      /needs a recording/,
+    ],
+    [
+      "a claim of success",
+      GOOD.replace("The guest goes on track 1.", "I've fixed the guest."),
+      /Only measurements/,
+    ],
+    ["a claim in a title", GOOD.replace("Guest is missing", "Guest is fixed"), /Only measurements/],
+    ["one option", `root = Stage([], q)\nq = Question("Which?", ["Only this"])`, /2 to 4/],
+    ["overlong text", GOOD.replace("Guest is missing", "x".repeat(400)), /too long/],
+    ["empty output", "", /no Stage root/],
+    ["prose", "Sure! Here is your panel.", /no Stage root/],
+    ["empty answer", `root = Stage([])`, /empty/],
+    ["unknown component", `root = Stage([], a)\na = RawHtml("<script>alert(1)</script>")`, /./],
+  ])("rejects %s", (_, p, why, c) => {
+    const r = g(p, c);
+    expect(r.ok).toBe(false);
+    expect(r.problems.join(" ")).toMatch(why);
+  });
+  it("allows level controls once both were heard", () =>
+    expect(
+      g(
+        `root = Stage([], p)\np = Panel("Guest next to Host", [l, t], "src_guest")\nl = Level("src_guest", "src_host")\nt = Tone("src_guest", 4, 0, -3)`,
+        heard(),
+      ).problems,
+    ).toEqual([]));
+  it("survives hostile and truncated input", () => {
+    for (const p of ["((((".repeat(3000), GOOD.slice(0, 60), "\u0000\uffff", `root = Stage([], root)`])
+      expect(() => g(p)).not.toThrow();
+    expect(g(GOOD.slice(0, 60)).ok).toBe(false);
+  });
+});
+
+const scene = (id: "interview" | "stream", key: string): Scene => {
+  const e = SAMPLES.find((x) => x.id === id)!,
+    r = captured(key);
+  return {
+    snapshot: r.snapshot,
+    ids: sampleOrder(e, r.snapshot),
+    assertions: sampleContract(e, r.snapshot),
+    latest: r,
+  };
+};
+const named = (s: Scene, n: string) => s.snapshot.sources.find((x) => x.name === n)!.id;
+const scenes: [string, Scene][] = [
+  ["interview", scene("interview", "baseline")],
+  ["fixed interview", scene("interview", "all-both")],
+  ["stream", scene("stream", "stream-baseline")],
+  ["fixed stream", scene("stream", "stream-both")],
+];
+const context = (s: Scene) =>
+  buildContext({
+    snapshot: s.snapshot,
+    assertions: s.assertions,
+    config: checkConfiguration(s.snapshot, s.assertions),
+    latest: s.latest && { checks: s.latest.checks, measurements: s.latest.measurements, current: true },
+    hasBefore: false,
+    aliases: false,
+  });
+describe("answers by rules", () => {
+  it.each(scenes)("every idea for the %s is understood and passes the same guard", (_, s) => {
+    const all = ideas(s);
+    expect(all.length).toBeGreaterThan(1);
+    for (const t of [...all, "hello", "make it louder", "why is the music missing", "remove the hiss"]) {
+      const a = answerByRules(t, s),
+        r = g(program(a), context(s));
+      expect(r.problems, t).toEqual([]);
+      if (all.includes(t)) expect(a.question, t).toBeUndefined();
+    }
+  });
+  it("opens the fix for a missing source", () => {
+    const s = scenes[0]![1];
+    expect(answerByRules("Why can't I hear my guest?", s).panel).toMatchObject({
+      about: named(s, "Guest"),
+      controls: [
+        ["Why", named(s, "Guest")],
+        ["FixRoute", named(s, "Guest")],
+      ],
+    });
+  });
+  it("only touches the source that was named", () => {
+    const s = scenes[0]![1],
+      a = answerByRules("keep the music out", s);
+    expect(new Set(a.requirements!.map((r) => r.sourceId))).toEqual(new Set([named(s, "Music")]));
+    expect(a.requirements!.every((r) => r.expectation === "absent" && !r.confirmed)).toBe(true);
+  });
+  it("handles one in and one out", () => {
+    const s = { ...scenes[0]![1], assertions: [] },
+      a = answerByRules("I want the guest but not the producer", s),
+      on = (n: string) => a.requirements!.filter((r) => r.sourceId === named(s, n)).map((r) => r.expectation);
+    expect(on("Guest")).toContain("present");
+    expect(on("Talkback")).not.toContain("present");
+  });
+  it("compares a quiet mic with the game", () => {
+    const s = scenes[3]![1];
+    expect(answerByRules("my mic is too quiet", s).panel?.controls).toEqual([
+      ["Level", named(s, "Mic"), named(s, "Game")],
+    ]);
+  });
+  it("asks for a recording before judging levels", () => {
+    const s = { ...scenes[3]![1], latest: null };
+    expect(answerByRules("my mic is too quiet", s)).toMatchObject({
+      reply: expect.stringMatching(/Record a check/),
+    });
+  });
+  it("asks when it doesn't understand", () =>
+    expect(answerByRules("make it good", scenes[0]![1]).question?.options.length).toBeGreaterThan(1));
+});
+describe("what the model is sent", () => {
+  it("carries only allowlisted fields", () => {
+    const dirty = {
+      intent: "x",
+      context: {
+        ...ctx(),
+        password: "hunter2",
+        path: "/home/me",
+        sources: ctx().sources.map((s) => ({
+          ...s,
+          obsUuid: "uuid",
+          settings: { local_file: "/home/me/a.wav" },
+        })),
+      },
+    };
+    const out = JSON.stringify(GenRequest.parse(dirty));
+    for (const bad of ["hunter2", "/home/me", "uuid", "local_file"]) expect(out).not.toContain(bad);
+  });
+  it("leaves out scene names, warnings and paths", () => {
+    const out = JSON.stringify(context(scenes[0]![1]));
+    expect(out).not.toMatch(/sceneMembership|obsUuid|recordDirectory|waveform|"warnings"/);
+  });
+  it("replaces names when aliases are on", () => {
+    const c = buildContext({
+      snapshot: S,
+      assertions: [],
+      config: [],
+      latest: null,
+      hasBefore: false,
+      aliases: true,
+    });
+    expect(JSON.stringify(c)).not.toMatch(/"Host"|"Guest"/);
+    expect(aliasIntent("Put guest on 2, not the Host. Guestbook stays", S)).toBe(
+      "Put Source 2 on 2, not the Source 1. Guestbook stays",
+    );
+  });
+  it("handles names with regex characters", () =>
+    expect(aliasIntent("mute Mic (1)+", snap([src("a", { name: "Mic (1)+" })]))).toBe("mute Source 1"));
+  it("rejects an empty or oversized goal", () => {
+    expect(GenRequest.safeParse({ intent: "  ", context: ctx() }).success).toBe(false);
+    expect(GenRequest.safeParse({ intent: "x".repeat(601), context: ctx() }).success).toBe(false);
+  });
+});
+describe("before and after alignment", () => {
+  const a = captured("baseline"),
+    b = captured("guest-both");
+  it("maps a moment in a cue to the same offset in the other recording", () => {
+    for (const w of a.windows) {
+      const o = b.windows.find((x) => x.sourceId === w.sourceId)!;
+      expect(alignTime(a, b, w.startSec + 1)).toBeCloseTo(o.startSec + 1, 3);
+    }
+  });
+  it("never leaves the recording", () => {
+    for (const t of [0, 0.5, a.durationSec, 999]) {
+      const x = alignTime(a, b, t);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(b.durationSec);
+    }
+  });
+  it("only compares like with like", () => {
+    expect(comparable(a, b)).toBe(true);
+    expect(comparable(a, { ...b, windows: b.windows.slice(1) })).toBe(false);
+  });
+});
+describe("markdown report", () => {
+  it("escapes names and lists limitations", () => {
+    const r = captured("baseline");
+    r.contractTitle = "A | <script>";
+    r.snapshot.sources[0]!.name = "Host | `x`";
+    r.assertions = [want(r.snapshot.sources[0]!.id, 1)];
+    const md = receiptMarkdown(r);
+    expect(md).toContain("# A \\| \\<script\\>");
+    expect(md).not.toContain("<script>");
+    expect(md).toContain("What this doesn't prove");
+  });
+});
