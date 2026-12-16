@@ -2,16 +2,19 @@
  * Runs real requests through the configured model, checks them with the app's own guard, and records the sample
  * answers that pass so the hosted demo can replay genuine output. Nothing is hand-written or edited.
  *   pnpm openui:capture          run the sample requests and the varied ones, then save
+ *   pnpm openui:capture --only "one mix"  redo just the sample requests containing that text, and keep the rest
  *   pnpm openui:capture --dry    run everything, save nothing
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import type { Assertion, Receipt } from "@/domain/schemas";
+import { named } from "@/engine/names";
 import { checkConfiguration } from "@/engine/routes";
 import { buildContext, type GenContext } from "@/openui/context";
 import { guard } from "@/openui/guard";
-import { userMessage } from "@/openui/prompt";
+import { programText, userMessage } from "@/openui/prompt";
 import { ideas } from "@/openui/standard";
 import schema from "@/openui/generated/schema.json";
+import saved from "../fixtures/generated/index.json";
 import { provider, streamProgram } from "@/server/provider";
 import {
   SAMPLES,
@@ -23,6 +26,7 @@ import {
   type Replay,
 } from "@/state/sample";
 
+const SAVED = "fixtures/generated/index.json";
 const VARIED = [
   "Put my guest alone on track 3",
   "I'm recording a podcast with one guest and want to edit each voice separately",
@@ -49,7 +53,12 @@ interface Row {
   problems: string[];
 }
 
-async function once(goal: string, ctx: GenContext, repair?: { program: string; problems: string[] }) {
+async function once(
+  goal: string,
+  ctx: GenContext,
+  asked: Set<string>,
+  repair?: { program: string; problems: string[] },
+) {
   const t = performance.now();
   let first = 0,
     program = "";
@@ -59,25 +68,26 @@ async function once(goal: string, ctx: GenContext, repair?: { program: string; p
     first ||= performance.now() - t;
     program += dec.decode(c, { stream: true });
   }
-  program = program.replace(/^\s*```[\w-]*\n|\n```\s*$/g, ""); // same clean-up as the app
+  program = programText(program);
   return {
     program,
     model,
     ms: Math.round(performance.now() - t),
     firstMs: Math.round(first),
-    g: guard(program, schema as never, ctx),
+    g: guard(program, schema as never, ctx, asked),
   };
 }
-async function generate(goal: string, ctx: GenContext) {
-  const a = await once(goal, ctx);
+async function generate(goal: string, ctx: GenContext, asked: Set<string>) {
+  const a = await once(goal, ctx, asked);
   if (a.g.ok) return { ...a, repaired: false };
-  const b = await once(goal, ctx, { program: a.program, problems: a.g.problems });
+  const b = await once(goal, ctx, asked, { program: a.program, problems: a.g.problems });
   return { ...b, ms: a.ms + b.ms, firstMs: a.firstMs, repaired: true };
 }
-const context = (r: Receipt, assertions: Assertion[], hasBefore: boolean) => {
+/** Only the sources the screen shows, the same as the app sends. */
+const context = (r: Receipt, assertions: Assertion[], hasBefore: boolean, shown: string[]) => {
   const latest = recheck(r, assertions, "");
   return buildContext({
-    snapshot: r.snapshot,
+    snapshot: { ...r.snapshot, sources: shown.map((id) => r.snapshot.sources.find((s) => s.id === id)!) },
     assertions,
     config: checkConfiguration(r.snapshot, assertions),
     latest: { checks: latest.checks, measurements: latest.measurements, current: true },
@@ -93,13 +103,15 @@ async function main() {
     console.error("No key found. Add THESYS_API_KEY to .env.local first.");
     process.exit(1);
   }
-  const dry = process.argv.includes("--dry"),
+  const at = process.argv.indexOf("--only"),
+    only = at < 0 ? null : (process.argv[at + 1] ?? ""),
+    dry = process.argv.includes("--dry"),
     rows: Row[] = [],
     replays: Replay[] = [];
-  const run = async (goal: string, on: string, ctx: GenContext, configHash?: string) => {
+  const run = async (goal: string, on: string, ctx: GenContext, r0: Receipt, sample: boolean) => {
     let row: Row;
     try {
-      const r = await generate(goal, ctx);
+      const r = await generate(goal, ctx, named(goal, r0.snapshot.sources));
       row = {
         goal,
         on,
@@ -114,10 +126,10 @@ async function main() {
             : `${r.g.requirements.length} requirements`,
         problems: r.g.problems,
       };
-      if (r.g.ok && configHash)
+      if (r.g.ok && sample)
         replays.push({
           intent: goal,
-          configHash,
+          configHash: r0.snapshot.configHash,
           program: r.program,
           model: r.model,
           capturedAt: new Date().toISOString(),
@@ -147,28 +159,43 @@ async function main() {
     ] as const) {
       const r = await capture(key),
         a = sampleContract(e, r.snapshot),
-        ctx = context(r, a, before);
+        ctx = context(r, a, before, sampleOrder(e, r.snapshot));
       for (const goal of ideas({
         snapshot: r.snapshot,
         ids: sampleOrder(e, r.snapshot),
         assertions: a,
         latest: r,
       }))
-        await run(goal, key, ctx, r.snapshot.configHash);
+        if (!only || goal.includes(only)) await run(goal, key, ctx, r, true);
     }
   const base = await capture("baseline");
-  for (const g of VARIED) await run(g, "baseline", context(base, [], false));
+  if (only === null)
+    for (const g of VARIED)
+      await run(
+        g,
+        "baseline",
+        context(base, [], false, sampleOrder(SAMPLES[0]!, base.snapshot)),
+        base,
+        false,
+      );
   const good = rows.filter((r) => r.ok).length;
   console.log(
     `\n${good}/${rows.length} usable, ${rows.filter((r) => r.repaired).length} needed the repair pass, model ${p.model}`,
   );
   if (dry) return;
+  if (only !== null) {
+    const same = (a: Replay, b: Replay) => a.intent === b.intent && a.configHash === b.configHash;
+    const merged = (saved as Replay[]).map((s) => replays.find((r) => same(r, s)) ?? s);
+    merged.push(...replays.filter((r) => !merged.includes(r)));
+    writeFileSync(SAVED, JSON.stringify(merged, null, 1) + "\n");
+    return console.log(`Replaced or added ${replays.length} sample answers.`);
+  }
   mkdirSync("plans/evidence", { recursive: true });
   writeFileSync(
     "plans/evidence/generation.json",
     JSON.stringify({ model: p.model, ranAt: new Date().toISOString(), rows }, null, 1) + "\n",
   );
-  writeFileSync("fixtures/generated/index.json", JSON.stringify(replays, null, 1) + "\n");
+  writeFileSync(SAVED, JSON.stringify(replays, null, 1) + "\n");
   console.log(`Saved ${replays.length} sample answers.`);
 }
 void main();

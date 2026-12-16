@@ -1,1 +1,122 @@
-[]
+[
+ {
+  "intent": "Why is Guest missing?",
+  "configHash": "48c1fda4a0f830cb",
+  "program": "root = Stage([], panel, \"Here is what keeps Guest off the recording.\")\npanel = Panel(\"Guest isn't being recorded\", [why, fix], \"src_99a869c7\")\nwhy = Why(\"src_99a869c7\")\nfix = FixRoute(\"src_99a869c7\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:44:58.137Z",
+  "ms": 4755
+ },
+ {
+  "intent": "Put everything back in one mix",
+  "configHash": "48c1fda4a0f830cb",
+  "program": "root = Stage([r1, r2], null, \"Host and Guest should only be on track 1, with Music staying in the mix.\")\nr1 = Requirement(\"src_f2715bfa\", 2, \"absent\")\nr2 = Requirement(\"src_99a869c7\", 3, \"absent\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:49:31.184Z",
+  "ms": 6785
+ },
+ {
+  "intent": "Let Talkback be heard too",
+  "configHash": "48c1fda4a0f830cb",
+  "program": "root = Stage([r1], null, \"Talkback should be on track 1.\")\nr1 = Requirement(\"src_483596e9\", 1, \"present\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:45:07.898Z",
+  "ms": 3734
+ },
+ {
+  "intent": "Make Host sound warmer",
+  "configHash": "48c1fda4a0f830cb",
+  "program": "root = Stage([], panel, \"Listen to Host while you adjust the tone.\")\npanel = Panel(\"Warm up Host's voice\", [listen, tone], \"src_f2715bfa\")\nlisten = Listen(\"src_f2715bfa\")\ntone = Tone(\"src_f2715bfa\", 3, 0, -2)",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:45:15.580Z",
+  "ms": 7680
+ },
+ {
+  "intent": "Put everything back in one mix",
+  "configHash": "9a00069649288178",
+  "program": "root = Stage([r1, r2], null, \"Host, Guest, and Music should only be on track 1, with Talkback staying off the recording.\")\nr1 = Requirement(\"src_f2715bfa\", 2, \"absent\")\nr2 = Requirement(\"src_99a869c7\", 3, \"absent\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:49:39.868Z",
+  "ms": 8656
+ },
+ {
+  "intent": "Let Talkback be heard too",
+  "configHash": "9a00069649288178",
+  "program": "root = Stage([r1], null, \"Talkback should be on track 1.\")\nr1 = Requirement(\"src_483596e9\", 1, \"present\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:45:28.832Z",
+  "ms": 8089
+ },
+ {
+  "intent": "Make Host sound warmer",
+  "configHash": "9a00069649288178",
+  "program": "root = Stage([], panel, \"Adjust Host's tone and listen to hear the difference.\")\npanel = Panel(\"Host's voice needs more warmth\", [tone, listen], \"src_f2715bfa\")\ntone = Tone(\"src_f2715bfa\", 3, 0, -2)\nlisten = Listen(\"src_f2715bfa\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:45:43.321Z",
+  "ms": 14489
+ },
+ {
+  "intent": "Why is Game missing?",
+  "configHash": "154a77ca8bdb89a5",
+  "program": "root = Stage([], panel, \"Here is what keeps Game off the recording.\")\npanel = Panel(\"Game isn't being recorded\", [why, fix], \"src_c92a44e3\")\nwhy = Why(\"src_c92a44e3\")\nfix = FixRoute(\"src_c92a44e3\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:45:53.522Z",
+  "ms": 10191
+ },
+ {
+  "intent": "Mic is too quiet",
+  "configHash": "154a77ca8bdb89a5",
+  "program": "root = Stage([], panel, \"Bring Mic up until it sits clearly above Music.\")\npanel = Panel(\"Mic is quieter than Music\", [level], \"src_3bd62642\")\nlevel = Level(\"src_3bd62642\", \"src_c61faaa6\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:46:06.400Z",
+  "ms": 12875
+ },
+ {
+  "intent": "Put everything back in one mix",
+  "configHash": "154a77ca8bdb89a5",
+  "program": "root = Stage([r1, r2], null, \"Mic, Game, and Music should only be on track 1, with Discord kept off.\")\nr1 = Requirement(\"src_3bd62642\", 2, \"absent\")\nr2 = Requirement(\"src_c92a44e3\", 3, \"absent\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:49:46.646Z",
+  "ms": 6758
+ },
+ {
+  "intent": "Let Discord be heard too",
+  "configHash": "154a77ca8bdb89a5",
+  "program": "root = Stage([r1], null, \"Discord should be on track 1 with the rest of the mix.\")\nr1 = Requirement(\"src_763d0a56\", 1, \"present\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:46:24.440Z",
+  "ms": 9274
+ },
+ {
+  "intent": "Mic is too quiet",
+  "configHash": "e939d82b8d211ea6",
+  "program": "root = Stage([], panel, \"Raise Mic so it sits comfortably above Game.\")\npanel = Panel(\"Mic is too quiet\", [level], \"src_3bd62642\")\nlevel = Level(\"src_3bd62642\", \"src_c92a44e3\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:46:29.216Z",
+  "ms": 4765
+ },
+ {
+  "intent": "Put everything back in one mix",
+  "configHash": "e939d82b8d211ea6",
+  "program": "root = Stage([r1, r2], null, \"Mic, Game, and Music should only be on track 1.\")\nr1 = Requirement(\"src_3bd62642\", 2, \"absent\")\nr2 = Requirement(\"src_c92a44e3\", 3, \"absent\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:49:52.727Z",
+  "ms": 6032
+ },
+ {
+  "intent": "Let Discord be heard too",
+  "configHash": "e939d82b8d211ea6",
+  "program": "root = Stage([r1], null, \"Discord should be on track 1.\")\nr1 = Requirement(\"src_763d0a56\", 1, \"present\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:46:55.054Z",
+  "ms": 5094
+ },
+ {
+  "intent": "Make Mic sound warmer",
+  "configHash": "e939d82b8d211ea6",
+  "program": "root = Stage([], panel, \"Listen to Mic while you adjust the tone sliders.\")\npanel = Panel(\"Warm up the mic\", [tone, listen], \"src_3bd62642\")\ntone = Tone(\"src_3bd62642\", 4, 0, -2)\nlisten = Listen(\"src_3bd62642\")",
+  "model": "google/gemini-4-hydrogen-free",
+  "capturedAt": "2026-12-16T18:47:00.445Z",
+  "ms": 5390
+ }
+]

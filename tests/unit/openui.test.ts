@@ -4,10 +4,11 @@ import { guard } from "@/openui/guard";
 import { answerByRules, ideas, program, type Scene } from "@/openui/standard";
 import { programText } from "@/openui/prompt";
 import { named as sourcesNamed } from "@/engine/names";
+import replays from "../../fixtures/generated/index.json";
 import schema from "@/openui/generated/schema.json";
 import { checkConfiguration } from "@/engine/routes";
 import { alignTime, comparable } from "@/proof/align";
-import { SAMPLES, sampleContract, sampleOrder } from "@/state/sample";
+import { SAMPLES, sampleContract, sampleOrder, type Replay } from "@/state/sample";
 import { receiptMarkdown } from "@/state/export";
 import { captured, snap, src, want } from "../helpers";
 
@@ -260,5 +261,32 @@ describe("kept-out sources", () => {
   it("stay out unless the request names them", () => {
     expect(ask("Put everything in one mix").problems.join()).toMatch(/meant to stay out/);
     expect(ask("Let the guest be heard too").ok).toBe(true);
+  });
+  it("stay out in every saved sample answer", () => {
+    let n = 0;
+    for (const e of SAMPLES)
+      for (const key of ["baseline", "all-both", "stream-baseline", "stream-both"] as const) {
+        if (key.startsWith("stream") !== (e.id === "stream")) continue;
+        const s = captured(key).snapshot,
+          shown = sampleOrder(e, s).map((id) => s.sources.find((x) => x.id === id)!),
+          context = buildContext({
+            snapshot: { ...s, sources: shown },
+            assertions: sampleContract(e, s),
+            config: [],
+            latest: null,
+            hasBefore: false,
+            aliases: false,
+          });
+        // Levels come from a recording, which this test leaves out.
+        context.sources.forEach((x) => (x.heardAtDb = -20));
+        for (const r of (replays as Replay[]).filter((x) => x.configHash === s.configHash)) {
+          expect(
+            guard(r.program, schema as never, context, sourcesNamed(r.intent, shown)).problems,
+            r.intent,
+          ).toEqual([]);
+          n++;
+        }
+      }
+    expect(n).toBe(replays.length);
   });
 });
