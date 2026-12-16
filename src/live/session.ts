@@ -14,7 +14,7 @@ import {
 } from "@/domain/schemas";
 import { configHash, digest } from "@/domain/hash";
 import { planPatch, simulate, type MonitorChoice, type Plan, type TrackOverrides } from "@/engine/planner";
-import { LiveObs } from "@/obs/live";
+import { LiveObs, type MeterSample } from "@/obs/live";
 import { analyzeRecording } from "@/proof/analyze";
 import { Rehearsal, type RunKit, type RunState } from "./rehearsal";
 
@@ -64,6 +64,7 @@ const current = (s: Snapshot, op: PatchOperation) => {
 export class Session<F = File> {
   obs: LiveObs | null = null;
   run: Rehearsal<F> | null = null;
+  label: (s: Snapshot) => Snapshot = (s) => s;
   log: { at: string; event: string; detail: string }[] = [];
   private pending: Pending | null = null;
   private applied: Pending | null = null;
@@ -116,6 +117,7 @@ export class Session<F = File> {
     this.obs = null;
     this.pending = this.applied = null;
     const o = this.make();
+    o.label = (s) => this.label(s);
     await o.connect(url, password);
     this.obs = o;
     this.audit("connect", o.version.obs);
@@ -128,6 +130,16 @@ export class Session<F = File> {
     this.pending = this.applied = null;
   }
   snapshot = () => this.live().snapshot();
+  /** Follows one source's input meter, 0 to 1, until the returned function is called. A check takes the meters over. */
+  listen(uuid: string, on: (peak: number) => void): () => void {
+    const o = this.obs;
+    if (!o?.connected || this.run?.active) return () => {};
+    const f = (m: MeterSample) => on(m.peaks.get(uuid) ?? 0);
+    o.onMeters = f;
+    return () => {
+      if (o.onMeters === f) o.onMeters = null;
+    };
+  }
 
   /** Works out the exact change and hands back a token that allows it once. Nothing is written here. */
   async preview(c: RoutingChange | SoundChange): Promise<Review> {

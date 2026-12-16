@@ -122,6 +122,8 @@ export class LiveObs {
   /** Bumped whenever OBS reports a change that could alter the recording. */
   changes = 0;
   lastSnapshot: Snapshot | null = null;
+  /** Adds the person's own labels to everything read from OBS. Never used for writing. */
+  label: (s: Snapshot) => Snapshot = (s) => s;
   onMeters: ((m: MeterSample) => void) | null = null;
   onRecord: ((e: { state: string; path: string | null; at: number }) => void) | null = null;
 
@@ -365,7 +367,7 @@ export class LiveObs {
       warnings,
       coverage,
     };
-    const snap = { ...partial, configHash: configHash(partial) };
+    const snap = this.label({ ...partial, configHash: configHash(partial) });
     if (this.changes !== before && this.connected) return this.snapshot(); // settings moved while reading
     this.lastSnapshot = snap;
     return snap;
