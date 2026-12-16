@@ -31,7 +31,7 @@ function Wish({ v }: { v: View }) {
   if (!v.blocks.length) return <span>Add a source in OBS, then refresh.</span>;
   return (
     <span>
-      {draft ? "OBS now records " : "Record "}
+      {draft ? (s.snapshot?.recording.selectedTracks ? "OBS now records " : "OBS now sends ") : "Record "}
       {on.length ? joined(on.map(word)) : "nobody"}{" "}
       <button className="w" aria-pressed={s.tracks} onClick={actions.toggleTracks}>
         {alone.length ? (
@@ -306,14 +306,17 @@ export function App() {
   }, [live, running, s.stale]);
   useEffect(() => {
     const k = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape" && useStore.getState().panel && !useStore.getState().dialog)
-        actions.closePanel();
+      const now = useStore.getState();
+      if (ev.key !== "Escape" || now.dialog) return;
+      if (now.panel) actions.closePanel();
     };
     addEventListener("keydown", k);
     return () => removeEventListener("keydown", k);
   }, []);
   useEffect(() => {
-    if (s.mode) top.current?.focus({ preventScroll: true });
+    if (!s.mode) return;
+    scrollTo(0, 0);
+    top.current?.focus({ preventScroll: true });
   }, [s.mode, s.sampleId]);
   useEffect(() => {
     if (!s.run || ["results", "error", "cancelled"].includes(s.run.phase)) return;

@@ -79,19 +79,18 @@ export function setWant(
 }
 export const setCell = (a: Assertion[], id: string, track: TrackNo, e: Expectation) =>
   replace(a, [make(id, track, e)]);
-/** What OBS is set to do now, written as a contract for the person to agree with or change. */
+/** What OBS is set to do now, written as a contract for the person to agree with or change. A source is only left out when a known setting keeps it off; an export that doesn't mention something isn't proof. */
 export function draftFrom(snap: Snapshot, ids: string[]): Assertion[] {
-  const mix = recordedTracks(snap)[0] ?? 1;
+  const all = recordedTracks(snap),
+    mix = all[0] ?? 1;
   return ids.flatMap((id) => {
-    const on = recordedTracks(snap).some((t) => evaluateRoute(snap, id, t).status === "yes"),
-      list = on
+    const on = all.filter((t) => !evaluateRoute(snap, id, t).blockers.length),
+      list = on.length
         ? [
-            make(id, mix, evaluateRoute(snap, id, mix).status === "yes" ? "present" : "absent"),
-            ...recordedTracks(snap)
-              .filter((t) => t !== mix && evaluateRoute(snap, id, t).status === "yes")
-              .map((t) => make(id, t, "present")),
+            make(id, mix, on.includes(mix) ? "present" : "absent"),
+            ...on.filter((t) => t !== mix).map((t) => make(id, t, "present")),
           ]
-        : recordedTracks(snap).map((t) => make(id, t, "absent"));
+        : all.map((t) => make(id, t, "absent"));
     return list.map((x) => ({ ...x, origin: "template" as const, confirmed: false }));
   });
 }

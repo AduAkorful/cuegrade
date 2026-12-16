@@ -297,7 +297,11 @@ export function buildView(s: Input): View | null {
 }
 
 /** The one line that says where things stand. Only a recording can make it say something is there. */
-export function headline(v: View, s: Pick<Input, "mode" | "stale" | "ab">, sample: Sample | null): string {
+export function headline(
+  v: View,
+  s: Pick<Input, "mode" | "stale" | "ab" | "snapshot">,
+  sample: Sample | null,
+): string {
   if (s.mode === "live-obs" && s.stale) return "OBS isn’t connected.";
   if (!v.blocks.length) return "No audio sources in this scene.";
   if (s.ab === "before" && v.before) return "This is how it was.";
@@ -326,7 +330,9 @@ export function headline(v: View, s: Pick<Input, "mode" | "stale" | "ab">, sampl
     return v.latest && v.pending.length
       ? "Set. Now hear it for real."
       : !v.asked && !v.latest
-        ? "This is what OBS records now."
+        ? s.snapshot?.recording.selectedTracks
+          ? "This is what OBS records now."
+          : "This is how OBS is set up."
         : "Ready. Now hear it for real.";
   if (v.quiet) return `All there. But ${v.blocks.find((b) => b.id === v.quiet!.sourceId)!.name} is quiet.`;
   return v.soundChanged ? "Better? You decide." : "That’s everyone you asked for.";

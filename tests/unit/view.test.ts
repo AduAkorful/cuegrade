@@ -247,3 +247,12 @@ describe("requests answered by rules", () => {
     expect(a.reply).not.toContain("one of these");
   });
 });
+it("an export that doesn't say which tracks are recorded is not read as recording nobody", () => {
+  const s = snap([src("a"), src("b", { monitor: "only" })]);
+  const d = draftFrom({ ...s, recording: { ...s.recording, mode: "unknown", selectedTracks: null } }, [
+    "a",
+    "b",
+  ]);
+  expect(d.filter((x) => x.expectation === "present").map((x) => x.id)).toEqual(["a:t1"]);
+  expect(d.some((x) => x.sourceId === "b" && x.expectation === "present")).toBe(false);
+});
