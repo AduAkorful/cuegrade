@@ -1,7 +1,7 @@
 /** Links everyday words to the person's own sources, whatever they are called. */
-import type { AudioSource } from "@/domain/schemas";
+import type { AudioSource, SourceKind } from "@/domain/schemas";
 interface Kind {
-  key: "voice" | "guest" | "game" | "music" | "crew" | "call";
+  key: SourceKind;
   name: RegExp;
   words: RegExp;
   hue: number;
@@ -44,9 +44,18 @@ const KINDS: Kind[] = [
     hue: 0,
   },
 ];
-export const kindOf = (s: Pick<AudioSource, "name" | "inputKind" | "flags">) =>
+/** What the person said it is, else a guess from its name, else from the device behind it. */
+export const kindOf = (s: Pick<AudioSource, "name" | "inputKind" | "flags" | "kind">) =>
+  KINDS.find((k) => k.key === s.kind) ??
   KINDS.find((k) => k.name.test(s.name)) ??
   (s.flags.includes("desktop-capture") ? KINDS[4]! : /input/.test(s.inputKind) ? KINDS[5]! : null);
+/** Names OBS hands out by itself. A second one says nothing about who is on it. */
+const NUMBERED = /^(mic\/aux|mic|microphone|desktop audio|audio (input|output) capture.*) \(?\d+\)?$/i;
+/** The kind only when the person or the name says so, never guessed from the device. */
+export const clearKind = (s: AudioSource) =>
+  s.obsName === undefined && NUMBERED.test(s.name.trim()) ? null : kindOf({ ...s, inputKind: "", flags: [] });
+/** Worth asking about: nobody has said what it is, and its name doesn't either. */
+export const unclear = (s: AudioSource) => s.obsName === undefined && !clearKind(s);
 /** Block colour and the lighter tint its waveform uses. */
 export const HUES = [
   ["#2b4bf2", "#c6d1ff"],
@@ -83,6 +92,12 @@ export interface Mention {
   ids: string[];
 }
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Every name a source goes by, its label and its name in OBS, longest first. */
+export const namesOf = (sources: AudioSource[]) =>
+  sources
+    .flatMap((s) => [s.name, ...(s.obsName ? [s.obsName] : [])].map((name) => ({ name, id: s.id })))
+    .filter((x) => x.name.trim())
+    .sort((a, b) => b.name.length - a.name.length);
 /** Where a text names a source: its exact name first, then an everyday word for its kind. */
 export function mentions(text: string, sources: AudioSource[]): Mention[] {
   const out: Mention[] = [],
@@ -91,10 +106,12 @@ export function mentions(text: string, sources: AudioSource[]): Mention[] {
     for (const m of text.matchAll(re))
       if (free(m.index, m.index + m[0].length)) out.push({ start: m.index, end: m.index + m[0].length, ids });
   };
-  for (const s of [...sources].sort((a, b) => b.name.length - a.name.length))
-    if (s.name.trim()) take(new RegExp(`(?<![\\p{L}\\p{N}])${esc(s.name)}(?![\\p{L}\\p{N}])`, "giu"), [s.id]);
+  for (const { name, id } of namesOf(sources))
+    take(new RegExp(`(?<![\\p{L}\\p{N}])${esc(name)}(?![\\p{L}\\p{N}])`, "giu"), [id]);
   for (const k of KINDS) {
-    const ids = sources.filter((s) => kindOf(s) === k).map((s) => s.id);
+    const all = sources.filter((s) => kindOf(s) === k),
+      sure = all.filter((s) => clearKind(s) === k),
+      ids = (sure.length ? sure : all).map((s) => s.id);
     if (ids.length) take(k.words, ids);
   }
   return out.sort((a, b) => a.start - b.start);

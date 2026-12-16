@@ -5,8 +5,8 @@ export const QUIET_GAP_DB = 6,
   GAIN_MAX = 18;
 const VOICE_KIND = /^(wasapi_input|coreaudio_input|pulse_input|alsa_input|jack_input)/,
   VOICE_NAME = /\b(mic|microphone|voice|host|guest|caller|me|headset|narrat\w*|commentary)\b/i;
-export const isVoice = (s: Pick<AudioSource, "inputKind" | "name">) =>
-  VOICE_KIND.test(s.inputKind) || VOICE_NAME.test(s.name);
+export const isVoice = (s: Pick<AudioSource, "inputKind" | "name" | "kind">) =>
+  s.kind ? s.kind === "voice" || s.kind === "guest" : VOICE_KIND.test(s.inputKind) || VOICE_NAME.test(s.name);
 export interface Level {
   rms: number;
   peak: number;

@@ -51,10 +51,18 @@ export type Tone = z.infer<typeof Tone>;
 /** OBS allows more, but a bigger boost than this mostly amplifies noise. */
 export const VOLUME_MAX_DB = 20;
 
+/** What a source is, in everyday terms. */
+export const SourceKind = z.enum(["voice", "guest", "game", "music", "crew", "call"]);
+export type SourceKind = z.infer<typeof SourceKind>;
 export const AudioSource = z.object({
   id: z.string().min(1).max(64),
   obsUuid: z.string().optional(),
+  /** What Cuegrade calls it: the person's label when there is one, otherwise the name in OBS. */
   name: z.string().max(LIMITS.labelChars),
+  /** Only on labelled sources: the name in OBS, what the person said it is, and whether they typed the label. */
+  obsName: z.string().max(LIMITS.labelChars).optional(),
+  kind: SourceKind.optional(),
+  typed: z.boolean().optional(),
   inputKind: z.string().max(80),
   active: Tri,
   muted: z.boolean().nullable(),
