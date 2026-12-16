@@ -77,7 +77,11 @@ const List = ({ id, choice }: { id: string; choice?: MonitorChoice }) => {
   return (
     <ul className="ops">
       {fixFor(s.snapshot!, s.assertions, id, choice).operations.map((o) => (
-        <li key={o.field}>{(s.mode === "imported" ? instruct : describe)(o, nameIn(v, id))}</li>
+        <li key={o.field}>
+          {s.mode === "imported"
+            ? instruct(o, v.blocks.find((b) => b.id === id)?.source.obsName ?? nameIn(v, id))
+            : describe(o, nameIn(v, id))}
+        </li>
       ))}
     </ul>
   );

@@ -465,7 +465,8 @@ function Privacy() {
     >
       <p>
         What you type and a short list of settings go to {s.caps?.model?.via ?? "the AI provider"}. Audio,
-        file paths, passwords and OBS files are never sent.
+        file paths, passwords and OBS files are never sent. What each source is, such as “guest” or “music”,
+        is sent. A name you typed in Cuegrade never is.
       </p>
       <fieldset className="opts">
         <legend>Source names</legend>

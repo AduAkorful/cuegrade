@@ -309,6 +309,7 @@ export function App() {
       const now = useStore.getState();
       if (ev.key !== "Escape" || now.dialog) return;
       if (now.panel) actions.closePanel();
+      else if (now.who) actions.askWho(null);
     };
     addEventListener("keydown", k);
     return () => removeEventListener("keydown", k);

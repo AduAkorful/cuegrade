@@ -23,6 +23,7 @@ import { browserKit } from "@/media/kit";
 import { aliasIntent, buildContext, type GenContext } from "@/openui/context";
 import { guard, type PanelInfo } from "@/openui/guard";
 import { answerByRules, program, type Answer, type Scene } from "@/openui/standard";
+import { freeName, labelled, type Label, type Labels } from "@/engine/labels";
 import { named } from "@/engine/names";
 import { programText } from "@/openui/prompt";
 import spec from "@/openui/generated/schema.json";
@@ -113,6 +114,10 @@ interface Data extends Input {
   pending: string | null;
   suites: Suite[];
   aliases: boolean | null;
+  /** What the person calls each source, by source id, for every setup opened in this browser. */
+  labels: Labels;
+  /** The source whose "Who is this?" is open. */
+  who: string | null;
   volume: number;
 }
 const noGen: Gen = {
@@ -154,6 +159,7 @@ const blank = {
   reply: null,
   run: null,
   replay: null,
+  who: null,
   dialog: null,
   busy: null,
   error: null,
@@ -165,6 +171,7 @@ const initial: Data = {
   caps: null,
   suites: [],
   aliases: null,
+  labels: {},
   volume: 0.8,
   pending: null,
 };
@@ -195,6 +202,7 @@ export const useStore = create<Data>()(
       tracks: s.tracks,
       suites: s.suites,
       aliases: s.aliases,
+      labels: s.labels,
       volume: s.volume,
     }),
   }),
@@ -207,6 +215,8 @@ pinned.ids = () => {
 };
 /** The only thing that can reach OBS. It lives as long as this tab does. */
 export const session = new Session<File>(browserKit);
+const label = (s: Snapshot) => labelled(s, get().labels);
+session.label = label;
 
 let memo: { k: unknown[]; v: View | null } | null = null;
 export function viewOf(s: Data): View | null {
@@ -408,7 +418,7 @@ export const actions = {
   openImported(snapshot: Snapshot, title: string) {
     quiet();
     player.stop();
-    set({ ...blank, mode: "imported", snapshot, title });
+    set({ ...blank, mode: "imported", snapshot: label(snapshot), title });
     actions.draft();
     actions.resume();
   },
@@ -454,7 +464,7 @@ export const actions = {
     });
     actions.draft();
     if (then) {
-      const d = drift(then, r.snapshot);
+      const d = drift(label(then), r.snapshot);
       say(
         d.length
           ? `Since you saved this: ${d.slice(0, 4).join(". ")}.`
@@ -497,6 +507,30 @@ export const actions = {
     } finally {
       reading = false;
     }
+  },
+
+  // ── Who is who ──────────────────────────────────────────────────────────────
+  askWho: (who: string | null) => {
+    preview.stop();
+    set({ who, panel: null, reply: null });
+  },
+  /** Names a source in Cuegrade only. Null goes back to the name in OBS. Recordings keep their results; only the words change. */
+  setLabel(id: string, l: Label | null) {
+    const s = get(),
+      snap = s.snapshot!,
+      { [id]: _, ...rest } = s.labels,
+      labels = l ? { ...rest, [id]: { ...l, name: freeName(l.name, id, snap.sources) } } : rest;
+    set({
+      labels,
+      who: null,
+      snapshot: labelled(snap, labels),
+      receipts: Object.fromEntries(
+        Object.entries(s.receipts).map(([k, r]) => [
+          k,
+          recheck({ ...r, snapshot: labelled(r.snapshot, labels) }, r.assertions, r.contractTitle),
+        ]),
+      ),
+    });
   },
 
   // ── Wishes ──────────────────────────────────────────────────────────────────
@@ -798,7 +832,7 @@ export const actions = {
     if (s.mode !== "fixture" && s.caps?.model && s.aliases === null)
       return set({ pending: t, dialog: "privacy" });
     quiet();
-    set({ reply: null, panel: null, ab: "after" });
+    set({ reply: null, panel: null, who: null, ab: "after" });
     await generate(t);
   },
   async setAliases(aliases: boolean) {
@@ -850,13 +884,13 @@ export const actions = {
       ...blank,
       mode: x.mode,
       sampleId: x.sampleId,
-      snapshot: x.snapshot,
+      snapshot: label(x.snapshot),
       stale: live,
       order: x.order,
       title: x.title,
       suiteId: id,
       assertions: x.assertions.map((a) => ({ ...a, confirmed: true })),
-      receipts: x.receipt ? { [x.receipt.id]: x.receipt } : {},
+      receipts: x.receipt ? { [x.receipt.id]: { ...x.receipt, snapshot: label(x.receipt.snapshot) } } : {},
       latestId: x.receipt?.id ?? null,
       voided: live ? (x.receipt?.id ?? null) : null,
       dialog: live && !session.connected ? "connect" : null,
@@ -865,7 +899,7 @@ export const actions = {
       void session
         .snapshot()
         .then((now) => {
-          const d = drift(x.snapshot, now);
+          const d = drift(label(x.snapshot), now);
           set({ snapshot: now, stale: false, connected: true });
           say(
             d.length
@@ -964,6 +998,7 @@ function settle(
   const choices = g.question?.options.map((label) => ({ label, run: () => void actions.ask(label) }));
   set({
     panel: g.panel,
+    who: null,
     panelKey: s.panelKey + 1,
     ...(apart ? { tracks: true } : moved ? { tracks: false } : {}),
     gen: {
@@ -1011,13 +1046,12 @@ async function generate(request: string) {
     shown = viewOf(s)!.blocks.map((b) => b.source),
     small = { ...s.snapshot!, sources: shown },
     t0 = performance.now();
+  // Stand-ins become real names again here, after the answer has arrived.
   const real = (p: string) =>
-    aliases
-      ? p.replace(/\bSource (\d+)\b/g, (m, n: string) => {
-          const x = shown[Number(n) - 1];
-          return x ? JSON.stringify(x.name).slice(1, -1) : m;
-        })
-      : p;
+    p.replace(/\bSource (\d+)\b/g, (m, n: string) => {
+      const i = Number(n) - 1;
+      return ctx.sources[i]?.label === m ? JSON.stringify(shown[i]!.name).slice(1, -1) : m;
+    });
   const rules = (note: string | null, problems: string[] = []) =>
     void settle(program(answerByRules(request, scene())), "rules", request, { note, problems });
   const replay = s.mode === "fixture" ? replayFor(request, s.snapshot!.configHash) : null;
@@ -1031,7 +1065,7 @@ async function generate(request: string) {
     try {
       const res = await api.generate(
         {
-          intent: aliases ? aliasIntent(request, small) : request,
+          intent: aliasIntent(request, small, aliases),
           context: ctx,
           ...(repair ? { repair } : {}),
         },

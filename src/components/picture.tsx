@@ -1,6 +1,7 @@
 "use client";
 /** The picture: one tall block per source. Lit means a recording has it, dark means it doesn't, an outline means it is set but unproven. */
 import { Renderer } from "@openuidev/react-lang";
+import { unclear } from "@/engine/names";
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { Receipt, TrackNo } from "@/domain/schemas";
 import { library } from "@/openui/library";
@@ -10,6 +11,7 @@ import { sampleOf } from "@/state/sample";
 import { describe, instruct, spans, type Block, type View } from "@/state/view";
 import { Cell, SoundButtons, rowName } from "./panels";
 import { cx } from "./ui";
+import { Who } from "./who";
 
 const phone = () => innerWidth <= 760;
 /** What the painter needs to know about one block, refreshed on every render. */
@@ -103,7 +105,9 @@ function Act({ b, v }: { b: Block; v: View }) {
           )}
         </>
       );
-    const what = f.operations.map((o) => (s.mode === "imported" ? instruct : describe)(o, b.name));
+    const what = f.operations.map((o) =>
+      s.mode === "imported" ? instruct(o, b.source.obsName ?? b.name) : describe(o, b.name),
+    );
     return (
       <>
         <p>{story ?? b.why}</p>
@@ -208,7 +212,8 @@ export function Picture({ hot }: { hot: string[] }) {
     wake = useRef(0);
   const st = stageOf(s),
     panel = !st && s.panel ? s.panel : null,
-    inside = panel?.about && v.blocks.some((b) => b.id === panel.about) ? panel.about : null,
+    who = !st && !panel && v.blocks.some((b) => b.id === s.who) ? s.who : null,
+    inside = who ?? (panel?.about && v.blocks.some((b) => b.id === panel.about) ? panel.about : null),
     tracks = s.tracks && !st && !panel,
     rows = tracks ? v.rows : [v.mix],
     row = s.row && v.rows.includes(s.row) ? s.row : v.mix;
@@ -217,7 +222,7 @@ export function Picture({ hot }: { hot: string[] }) {
     span = v.shown ? spans(v.shown) : {};
   const data = v.blocks.map((b): Draw => {
     const me = st?.id === b.id,
-      slim = st ? !!st.id && !me : !!panel && (inside ? b.id !== inside : false),
+      slim = st ? !!st.id && !me : !!inside && b.id !== inside,
       from = s.replay && me ? s.replay.playing : v.shown;
     return {
       id: b.id,
@@ -340,7 +345,7 @@ export function Picture({ hot }: { hot: string[] }) {
           me = d.live,
           open = inside === b.id,
           dark = st ? !d.rows[0]!.lit : b.looks[row] !== "lit",
-          aside = !st && !panel && dark && b.want === "out" && b.state === "met",
+          aside = !st && !panel && !who && dark && b.want === "out" && b.state === "met",
           busy = b.state === "off" || b.state === "failed" || v.quiet?.sourceId === b.id;
         const grow = st?.id
           ? me
@@ -407,8 +412,36 @@ export function Picture({ hot }: { hot: string[] }) {
                     : ""
                   : b.status}
               </span>
-              {!st && (open || (!panel && !tracks)) && (
-                <div className="act">{open ? <GeneratedPanel about={b.id} /> : <Act b={b} v={v} />}</div>
+              {!st && !inside && !panel && !tracks && s.mode !== "fixture" && (
+                <button
+                  className={cx("who", unclear(b.source) && "ask")}
+                  onClick={() => actions.askWho(b.id)}
+                >
+                  {unclear(b.source) ? (
+                    <>
+                      Who is this? <span className="sr">{b.name}</span>
+                    </>
+                  ) : b.source.obsName ? (
+                    <>
+                      {b.source.obsName} in OBS<span className="sr">. Rename {b.name}</span>
+                    </>
+                  ) : (
+                    <>
+                      Rename <span className="sr">{b.name}</span>
+                    </>
+                  )}
+                </button>
+              )}
+              {!st && (open || (!panel && !who && !tracks)) && (
+                <div className="act">
+                  {who === b.id ? (
+                    <Who key={b.id} b={b} />
+                  ) : open ? (
+                    <GeneratedPanel about={b.id} />
+                  ) : (
+                    <Act b={b} v={v} />
+                  )}
+                </div>
               )}
             </div>
           </section>

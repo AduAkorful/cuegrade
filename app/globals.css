@@ -273,6 +273,80 @@ h1:focus-visible {
 .dark .st {
   color: var(--low);
 }
+.who {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: 32px;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.dark .who {
+  color: var(--low);
+}
+.who:hover {
+  color: #fff;
+}
+.who.ask {
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 6px 16px;
+  border-radius: 6px;
+  background: #fff;
+  color: #0c0e12;
+  font-weight: 700;
+  text-decoration: none;
+}
+.who.ask:hover {
+  background: #dfe3ea;
+}
+.pan .b[aria-pressed="true"] {
+  background: #fff;
+  color: #0c0e12;
+}
+.pan form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+.pan form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.pan form input {
+  width: min(280px, 100%);
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 2px solid #ffffffb0;
+  border-radius: 6px;
+  background: #0c0e1266;
+  color: #fff;
+}
+.hearing {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+.hearing div {
+  height: 18px;
+  border-radius: 4px;
+  background: #0003;
+  overflow: hidden;
+}
+.hearing i {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left;
+}
 .act {
   margin-top: auto;
   display: flex;

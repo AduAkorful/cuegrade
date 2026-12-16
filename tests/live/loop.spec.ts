@@ -276,3 +276,43 @@ test("a recording made by hand is measured the same way", async ({ page }) => {
       .filter({ hasText: /^Host1/ }),
   ).toContainText("Pass");
 });
+
+test("real OBS: a label hears the source, changes the words, and renames nothing in OBS", async ({
+  page,
+}) => {
+  const names = async () =>
+    ((await obs.call("GetInputList")).inputs as { inputName: string }[]).map((i) => i.inputName).sort();
+  const before = await names();
+  await ready(page);
+  await b(page, /Rename Music/).click();
+  const bar = block(page, "Music").locator(".hearing i"),
+    width = () => bar.evaluate((e) => Number(/scaleX\(([\d.]+)\)/.exec(e.style.transform)?.[1] ?? 0));
+  await obs.call("TriggerMediaInputAction", {
+    inputName: "Music",
+    mediaAction: "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART",
+  });
+  await expect.poll(width, { timeout: 8000, intervals: [100] }).toBeGreaterThan(0.3);
+  await page.getByLabel("Or type a name").fill("Theme tune");
+  await b(page, "Save").click();
+  await b(page, /Rename Guest/).click();
+  await page.getByLabel("Or type a name").fill("Dave");
+  await b(page, "Save").click();
+  expect(await names()).toEqual(before);
+  // Writes still reach the right source, and the page doesn't mistake a label for a change in OBS.
+  await say(page, "Record host, guest and music but not talkback");
+  await b(page, "Put Dave back").click();
+  await b(page, "Yes, and record them").click();
+  await expect(page.locator(".ans")).toContainText("Switches Dave from Monitor Only to Monitor and Output");
+  expect((await guest()).monitorType).toBe("OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT");
+  await b(page, "Take it off").click();
+  await check(page);
+  await h1(page, "That’s everyone you asked for.");
+  await expect(block(page, "Dave").locator(".st")).toHaveText("✓ Heard");
+  await expect(block(page, "Theme tune").locator(".st")).toHaveText("✓ Heard");
+  // Relabelling afterwards changes the words, not the result.
+  await b(page, /Rename Dave/).click();
+  await block(page, "Dave").getByRole("button", { name: "Guest", exact: true }).click();
+  await expect(block(page, "Guest").locator(".st")).toHaveText("✓ Heard");
+  await h1(page, "That’s everyone you asked for.");
+  expect(await names()).toEqual(before);
+});

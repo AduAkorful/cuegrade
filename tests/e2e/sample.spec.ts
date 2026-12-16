@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { answer, axe, btn, dlg, interview, noOverflow, prove, say, status, stream, title } from "./helpers";
@@ -200,3 +201,45 @@ for (const [w, h] of [
     await say(page, "make my mic warmer");
     await look("tone");
   });
+test("who is this: name a vague source, use it everywhere, and go back", async ({ page }) => {
+  const file = readFileSync("fixtures/obs/scene-collection.json", "utf8")
+    .replaceAll('"Host"', '"Mic/Aux"')
+    .replaceAll('"Guest"', '"Audio Input Capture 2"');
+  const load = async () => {
+    await btn(page, "import a setup").click();
+    await page
+      .getByLabel(/Scene collection/)
+      .setInputFiles({ name: "x.json", mimeType: "application/json", buffer: Buffer.from(file) });
+    await btn(page, "Import setup").click();
+    await expect(page.getByText("Imported setup.")).toBeVisible();
+  };
+  const region = (name: string) => page.getByRole("region", { name, exact: true });
+  await page.goto("/");
+  await load();
+  // Only the source whose name says nothing is asked about.
+  await expect(page.getByText("Who is this?")).toHaveCount(1);
+  await axe(page);
+  await btn(page, /Who is this\? Audio Input Capture 2/).click();
+  await axe(page);
+  await region("Audio Input Capture 2").getByRole("button", { name: "Guest", exact: true }).click();
+  await expect(region("Guest")).toContainText("Audio Input Capture 2 in OBS");
+  await expect(page.getByText("Who is this?")).toHaveCount(0);
+  await say(page, "record my guest but not talkback");
+  // The steps name what the person will see in OBS.
+  await btn(page, "How to put Guest back").click();
+  await expect(page.locator(".pan")).toContainText("Audio Input Capture 2");
+  await page.keyboard.press("Escape");
+
+  await btn(page, /Rename Guest/).click();
+  await page.getByLabel("Or type a name").fill("Dave");
+  await btn(page, "Save").click();
+  await expect(region("Dave")).toBeVisible();
+  await page.reload();
+  await expect(region("Dave")).toBeVisible();
+  await btn(page, "Start over").click();
+  await load();
+  await expect(region("Dave")).toBeVisible();
+  await btn(page, /Rename Dave/).click();
+  await btn(page, /Use the OBS name/).click();
+  await expect(region("Audio Input Capture 2")).toBeVisible();
+});
