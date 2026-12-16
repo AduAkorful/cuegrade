@@ -1,0 +1,29 @@
+# dependencies and builds
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.vercel/
+
+# secrets
+.env*
+!.env.example
+*.pem
+
+# private working notes, never published
+/plans/
+
+# local data and the disposable test OBS
+/.cuegrade-data/
+/.cuegrade-test/
+/.obs-sandbox/
+
+# test output
+/coverage/
+playwright-report/
+test-results/
+
+# tools and systems
+.claude/
+.DS_Store
+*.log

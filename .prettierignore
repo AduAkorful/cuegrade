@@ -1,0 +1,11 @@
+.next/
+.obs-sandbox/
+.cuegrade-data/
+.cuegrade-test/
+plans/
+/fixtures/
+/public/
+src/openui/generated/
+pnpm-lock.yaml
+AGENTS.md
+next-env.d.ts
