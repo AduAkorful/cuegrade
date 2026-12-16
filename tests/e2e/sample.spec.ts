@@ -98,9 +98,7 @@ test("plain requests work without a model, and say so", async ({ page }) => {
   await expect(answer(page)).toContainText("I’m not sure what you want changed.");
   for (const b of await answer(page).getByRole("button").all())
     expect((await b.textContent())!.trim()).not.toBe("");
-  await page.goto("/");
-  await page.evaluate(() => localStorage.clear());
-  await page.goto("/");
+  await btn(page, "Start over").click();
   await say(page, "Gameplay with my mic, but not my Discord call");
   await btn(page, /a game stream/).click();
   await title(page, "Your game is silent.");
