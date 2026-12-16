@@ -1,0 +1,529 @@
+{
+ "name": "Cuegrade Test",
+ "sources": [
+  {
+   "prev_ver": 536936448,
+   "name": "Host",
+   "uuid": "f2715bfa-7455-4d0b-acfc-29cc34e49d62",
+   "id": "ffmpeg_source",
+   "versioned_id": "ffmpeg_source",
+   "settings": {
+    "close_when_inactive": false,
+    "hw_decode": false,
+    "local_file": "/media/host.wav",
+    "is_local_file": true,
+    "looping": false,
+    "restart_on_activate": false
+   },
+   "mixers": 195,
+   "sync": 0,
+   "flags": 0,
+   "volume": 1,
+   "balance": 0.5,
+   "enabled": true,
+   "muted": false,
+   "push-to-mute": false,
+   "push-to-mute-delay": 0,
+   "push-to-talk": false,
+   "push-to-talk-delay": 0,
+   "hotkeys": {
+    "libobs.mute": [],
+    "libobs.unmute": [],
+    "libobs.push-to-mute": [],
+    "libobs.push-to-talk": [],
+    "MediaSource.Restart": [],
+    "MediaSource.Play": [],
+    "MediaSource.Pause": [],
+    "MediaSource.Stop": []
+   },
+   "deinterlace_mode": 0,
+   "deinterlace_field_order": 0,
+   "monitoring_type": 0,
+   "private_settings": {}
+  },
+  {
+   "prev_ver": 536936448,
+   "name": "Guest",
+   "uuid": "99a869c7-075d-400f-990e-c05ac79f126e",
+   "id": "ffmpeg_source",
+   "versioned_id": "ffmpeg_source",
+   "settings": {
+    "close_when_inactive": false,
+    "hw_decode": false,
+    "local_file": "/media/guest.wav",
+    "is_local_file": true,
+    "looping": false,
+    "restart_on_activate": false
+   },
+   "mixers": 193,
+   "sync": 0,
+   "flags": 0,
+   "volume": 1,
+   "balance": 0.5,
+   "enabled": true,
+   "muted": false,
+   "push-to-mute": false,
+   "push-to-mute-delay": 0,
+   "push-to-talk": false,
+   "push-to-talk-delay": 0,
+   "hotkeys": {
+    "libobs.mute": [],
+    "libobs.unmute": [],
+    "libobs.push-to-mute": [],
+    "libobs.push-to-talk": [],
+    "MediaSource.Restart": [],
+    "MediaSource.Play": [],
+    "MediaSource.Pause": [],
+    "MediaSource.Stop": []
+   },
+   "deinterlace_mode": 0,
+   "deinterlace_field_order": 0,
+   "monitoring_type": 1,
+   "private_settings": {}
+  },
+  {
+   "prev_ver": 536936448,
+   "name": "Music",
+   "uuid": "c61faaa6-55ef-4e3e-a3f9-4b468ced626c",
+   "id": "ffmpeg_source",
+   "versioned_id": "ffmpeg_source",
+   "settings": {
+    "close_when_inactive": false,
+    "hw_decode": false,
+    "local_file": "/media/music.wav",
+    "is_local_file": true,
+    "looping": false,
+    "restart_on_activate": false
+   },
+   "mixers": 193,
+   "sync": 0,
+   "flags": 0,
+   "volume": 1,
+   "balance": 0.5,
+   "enabled": true,
+   "muted": false,
+   "push-to-mute": false,
+   "push-to-mute-delay": 0,
+   "push-to-talk": false,
+   "push-to-talk-delay": 0,
+   "hotkeys": {
+    "libobs.mute": [],
+    "libobs.unmute": [],
+    "libobs.push-to-mute": [],
+    "libobs.push-to-talk": [],
+    "MediaSource.Restart": [],
+    "MediaSource.Play": [],
+    "MediaSource.Pause": [],
+    "MediaSource.Stop": []
+   },
+   "deinterlace_mode": 0,
+   "deinterlace_field_order": 0,
+   "monitoring_type": 0,
+   "private_settings": {}
+  },
+  {
+   "prev_ver": 536936448,
+   "name": "Talkback",
+   "uuid": "483596e9-eb43-4959-9f8e-eaed1bf96264",
+   "id": "ffmpeg_source",
+   "versioned_id": "ffmpeg_source",
+   "settings": {
+    "close_when_inactive": false,
+    "hw_decode": false,
+    "local_file": "/media/talkback.wav",
+    "is_local_file": true,
+    "looping": false,
+    "restart_on_activate": false
+   },
+   "mixers": 193,
+   "sync": 0,
+   "flags": 0,
+   "volume": 1,
+   "balance": 0.5,
+   "enabled": true,
+   "muted": false,
+   "push-to-mute": false,
+   "push-to-mute-delay": 0,
+   "push-to-talk": false,
+   "push-to-talk-delay": 0,
+   "hotkeys": {
+    "libobs.mute": [],
+    "libobs.unmute": [],
+    "libobs.push-to-mute": [],
+    "libobs.push-to-talk": [],
+    "MediaSource.Restart": [],
+    "MediaSource.Play": [],
+    "MediaSource.Pause": [],
+    "MediaSource.Stop": []
+   },
+   "deinterlace_mode": 0,
+   "deinterlace_field_order": 0,
+   "monitoring_type": 0,
+   "private_settings": {}
+  },
+  {
+   "prev_ver": 536936448,
+   "name": "Scene",
+   "uuid": "aaa0c4c3-929a-401e-b498-d725f3316b12",
+   "id": "scene",
+   "versioned_id": "scene",
+   "settings": {
+    "id_counter": 0,
+    "custom_size": false,
+    "items": []
+   },
+   "mixers": 0,
+   "sync": 0,
+   "flags": 0,
+   "volume": 1,
+   "balance": 0.5,
+   "enabled": true,
+   "muted": false,
+   "push-to-mute": false,
+   "push-to-mute-delay": 0,
+   "push-to-talk": false,
+   "push-to-talk-delay": 0,
+   "hotkeys": {
+    "OBSBasic.SelectScene": []
+   },
+   "deinterlace_mode": 0,
+   "deinterlace_field_order": 0,
+   "monitoring_type": 0,
+   "canvas_uuid": "6c69626f-6273-4c00-9d88-c5136d61696e",
+   "private_settings": {}
+  },
+  {
+   "prev_ver": 536936448,
+   "name": "Interview",
+   "uuid": "74721ccd-553e-40b0-9d4a-fcb542100db8",
+   "id": "scene",
+   "versioned_id": "scene",
+   "settings": {
+    "id_counter": 4,
+    "custom_size": false,
+    "items": [
+     {
+      "name": "Host",
+      "source_uuid": "f2715bfa-7455-4d0b-acfc-29cc34e49d62",
+      "visible": true,
+      "locked": false,
+      "rot": 0,
+      "scale_ref": {
+       "x": 640,
+       "y": 360
+      },
+      "align": 5,
+      "bounds_type": 0,
+      "bounds_align": 0,
+      "bounds_crop": false,
+      "crop_left": 0,
+      "crop_top": 0,
+      "crop_right": 0,
+      "crop_bottom": 0,
+      "id": 1,
+      "group_item_backup": false,
+      "pos": {
+       "x": 0,
+       "y": 0
+      },
+      "pos_rel": {
+       "x": -1.7777777910232544,
+       "y": -1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1
+      },
+      "scale_rel": {
+       "x": 1,
+       "y": 1
+      },
+      "bounds": {
+       "x": 0,
+       "y": 0
+      },
+      "bounds_rel": {
+       "x": 0,
+       "y": 0
+      },
+      "scale_filter": "disable",
+      "blend_method": "default",
+      "blend_type": "normal",
+      "show_transition": {
+       "duration": 0
+      },
+      "hide_transition": {
+       "duration": 0
+      },
+      "private_settings": {}
+     },
+     {
+      "name": "Guest",
+      "source_uuid": "99a869c7-075d-400f-990e-c05ac79f126e",
+      "visible": true,
+      "locked": false,
+      "rot": 0,
+      "scale_ref": {
+       "x": 640,
+       "y": 360
+      },
+      "align": 5,
+      "bounds_type": 0,
+      "bounds_align": 0,
+      "bounds_crop": false,
+      "crop_left": 0,
+      "crop_top": 0,
+      "crop_right": 0,
+      "crop_bottom": 0,
+      "id": 2,
+      "group_item_backup": false,
+      "pos": {
+       "x": 0,
+       "y": 0
+      },
+      "pos_rel": {
+       "x": -1.7777777910232544,
+       "y": -1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1
+      },
+      "scale_rel": {
+       "x": 1,
+       "y": 1
+      },
+      "bounds": {
+       "x": 0,
+       "y": 0
+      },
+      "bounds_rel": {
+       "x": 0,
+       "y": 0
+      },
+      "scale_filter": "disable",
+      "blend_method": "default",
+      "blend_type": "normal",
+      "show_transition": {
+       "duration": 0
+      },
+      "hide_transition": {
+       "duration": 0
+      },
+      "private_settings": {}
+     },
+     {
+      "name": "Music",
+      "source_uuid": "c61faaa6-55ef-4e3e-a3f9-4b468ced626c",
+      "visible": true,
+      "locked": false,
+      "rot": 0,
+      "scale_ref": {
+       "x": 640,
+       "y": 360
+      },
+      "align": 5,
+      "bounds_type": 0,
+      "bounds_align": 0,
+      "bounds_crop": false,
+      "crop_left": 0,
+      "crop_top": 0,
+      "crop_right": 0,
+      "crop_bottom": 0,
+      "id": 3,
+      "group_item_backup": false,
+      "pos": {
+       "x": 0,
+       "y": 0
+      },
+      "pos_rel": {
+       "x": -1.7777777910232544,
+       "y": -1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1
+      },
+      "scale_rel": {
+       "x": 1,
+       "y": 1
+      },
+      "bounds": {
+       "x": 0,
+       "y": 0
+      },
+      "bounds_rel": {
+       "x": 0,
+       "y": 0
+      },
+      "scale_filter": "disable",
+      "blend_method": "default",
+      "blend_type": "normal",
+      "show_transition": {
+       "duration": 0
+      },
+      "hide_transition": {
+       "duration": 0
+      },
+      "private_settings": {}
+     },
+     {
+      "name": "Talkback",
+      "source_uuid": "483596e9-eb43-4959-9f8e-eaed1bf96264",
+      "visible": true,
+      "locked": false,
+      "rot": 0,
+      "scale_ref": {
+       "x": 640,
+       "y": 360
+      },
+      "align": 5,
+      "bounds_type": 0,
+      "bounds_align": 0,
+      "bounds_crop": false,
+      "crop_left": 0,
+      "crop_top": 0,
+      "crop_right": 0,
+      "crop_bottom": 0,
+      "id": 4,
+      "group_item_backup": false,
+      "pos": {
+       "x": 0,
+       "y": 0
+      },
+      "pos_rel": {
+       "x": -1.7777777910232544,
+       "y": -1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1
+      },
+      "scale_rel": {
+       "x": 1,
+       "y": 1
+      },
+      "bounds": {
+       "x": 0,
+       "y": 0
+      },
+      "bounds_rel": {
+       "x": 0,
+       "y": 0
+      },
+      "scale_filter": "disable",
+      "blend_method": "default",
+      "blend_type": "normal",
+      "show_transition": {
+       "duration": 0
+      },
+      "hide_transition": {
+       "duration": 0
+      },
+      "private_settings": {}
+     }
+    ]
+   },
+   "mixers": 0,
+   "sync": 0,
+   "flags": 0,
+   "volume": 1,
+   "balance": 0.5,
+   "enabled": true,
+   "muted": false,
+   "push-to-mute": false,
+   "push-to-mute-delay": 0,
+   "push-to-talk": false,
+   "push-to-talk-delay": 0,
+   "hotkeys": {
+    "OBSBasic.SelectScene": [],
+    "libobs.show_scene_item.1": [],
+    "libobs.hide_scene_item.1": [],
+    "libobs.show_scene_item.2": [],
+    "libobs.hide_scene_item.2": [],
+    "libobs.show_scene_item.3": [],
+    "libobs.hide_scene_item.3": [],
+    "libobs.show_scene_item.4": [],
+    "libobs.hide_scene_item.4": []
+   },
+   "deinterlace_mode": 0,
+   "deinterlace_field_order": 0,
+   "monitoring_type": 0,
+   "canvas_uuid": "6c69626f-6273-4c00-9d88-c5136d61696e",
+   "private_settings": {}
+  }
+ ],
+ "groups": [],
+ "scene_order": [
+  {
+   "name": "Scene"
+  },
+  {
+   "name": "Interview"
+  }
+ ],
+ "current_scene": "Interview",
+ "current_program_scene": "Interview",
+ "canvases": [],
+ "current_transition": "Fade",
+ "transition_duration": 300,
+ "transitions": [],
+ "quick_transitions": [
+  {
+   "name": "Cut",
+   "duration": 300,
+   "hotkeys": [],
+   "id": 1,
+   "fade_to_black": false
+  },
+  {
+   "name": "Fade",
+   "duration": 300,
+   "hotkeys": [],
+   "id": 2,
+   "fade_to_black": false
+  },
+  {
+   "name": "Fade",
+   "duration": 300,
+   "hotkeys": [],
+   "id": 3,
+   "fade_to_black": true
+  }
+ ],
+ "saved_projectors": [],
+ "preview_locked": false,
+ "scaling_enabled": false,
+ "scaling_level": 6,
+ "scaling_off_x": 0,
+ "scaling_off_y": 0,
+ "virtual-camera": {
+  "type2": 3
+ },
+ "modules": {
+  "scripts-tool": [],
+  "output-timer": {
+   "streamTimerHours": 0,
+   "streamTimerMinutes": 0,
+   "streamTimerSeconds": 30,
+   "recordTimerHours": 0,
+   "recordTimerMinutes": 0,
+   "recordTimerSeconds": 30,
+   "autoStartStreamTimer": false,
+   "autoStartRecordTimer": false,
+   "pauseRecordTimer": true
+  },
+  "auto-scene-switcher": {
+   "interval": 300,
+   "non_matching_scene": "",
+   "switch_if_not_matching": false,
+   "active": false,
+   "switches": []
+  }
+ },
+ "resolution": {
+  "x": 640,
+  "y": 360
+ },
+ "version": 2
+}
