@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { Snapshot } from "@/domain/schemas";
 import { configHash } from "@/domain/hash";
 import { freeName, labelled, type Labels } from "@/engine/labels";
 import { kindOf, named, unclear } from "@/engine/names";
 import { isVoice } from "@/engine/sound";
+import { aliasIntent, buildContext } from "@/openui/context";
 import { snap, src } from "../helpers";
 
 const S = {
@@ -17,6 +19,9 @@ const L: Labels = {
   a: { name: "My mic", kind: "voice", typed: false },
   b: { name: "Dave", kind: "guest", typed: true },
 };
+const context = (s: Snapshot, aliases: boolean) =>
+  buildContext({ snapshot: s, assertions: [], config: [], latest: null, hasBefore: false, aliases });
+
 describe("labels", () => {
   it("rename in Cuegrade, keep the OBS name, and can be taken off again", () => {
     const x = labelled(S, L);
@@ -56,5 +61,27 @@ describe("labels", () => {
     expect([...named("put Dave on track 2", x)]).toEqual(["b"]);
     expect([...named("mute audio input capture 2", x)]).toEqual(["b"]);
     expect([...named("is my mic on", x)]).toEqual(["a"]);
+  });
+});
+describe("what the AI is told about labels", () => {
+  const x = labelled(S, L);
+  it("gets the kind, and nothing for a source nobody has identified", () => {
+    expect(context(x, true).sources.map((s) => [s.label, s.kind])).toEqual([
+      ["Source 1", "voice"],
+      ["Source 2", "guest"],
+      ["Source 3", "music"],
+    ]);
+    expect(context(S, true).sources[1]!.kind).toBeNull();
+  });
+  it("never gets a typed name, even when real names are shared", () => {
+    const c = context(x, false);
+    expect(c.sources.map((s) => s.label)).toEqual(["My mic", "Source 2", "Music"]);
+    expect(JSON.stringify(c)).not.toContain("Dave");
+    expect(aliasIntent("Put Dave on track 2, not Music", x, false)).toBe(
+      "Put Source 2 on track 2, not Music",
+    );
+    expect(aliasIntent("Put dave on track 2, not Music", x, true)).toBe(
+      "Put Source 2 on track 2, not Source 3",
+    );
   });
 });

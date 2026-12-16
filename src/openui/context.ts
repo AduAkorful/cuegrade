@@ -1,6 +1,7 @@
 import { z } from "zod/v4";
 import {
   LIMITS,
+  SourceKind,
   TRACKS,
   TrackNo,
   type Assertion,
@@ -8,6 +9,7 @@ import {
   type Receipt,
   type Snapshot,
 } from "@/domain/schemas";
+import { clearKind, namesOf } from "@/engine/names";
 import { recordedTracks } from "@/engine/routes";
 import { mixTrack } from "@/engine/wishes";
 
@@ -20,6 +22,7 @@ export const GenContext = z.object({
       z.object({
         id: Id,
         label: z.string().max(LIMITS.labelChars),
+        kind: SourceKind.nullable(),
         active: z.enum(["yes", "no", "unknown"]),
         muted: z.boolean().nullable(),
         monitoring: z.enum(["off", "only", "both", "unknown"]),
@@ -85,6 +88,8 @@ export interface ContextInput {
 
 export const aliasFor = (snap: Snapshot, id: string) =>
   `Source ${snap.sources.findIndex((s) => s.id === id) + 1}`;
+/** Stand-ins replace every name when the person wants that, and always replace a name they typed here. */
+const hidden = (s: Snapshot["sources"][number], aliases: boolean) => aliases || !!s.typed;
 export function buildContext(i: ContextInput): GenContext {
   const mix = mixTrack(i.snapshot, i.assertions),
     heard = (id: string) =>
@@ -94,7 +99,8 @@ export function buildContext(i: ContextInput): GenContext {
     mode: i.snapshot.mode,
     sources: i.snapshot.sources.map((s) => ({
       id: s.id,
-      label: i.aliases ? aliasFor(i.snapshot, s.id) : s.name,
+      label: hidden(s, i.aliases) ? aliasFor(i.snapshot, s.id) : s.name,
+      kind: clearKind(s)?.key ?? null,
       active: s.active,
       muted: s.muted,
       monitoring: s.monitor,
@@ -128,16 +134,14 @@ export function buildContext(i: ContextInput): GenContext {
     },
   };
 }
-/** With aliases on, names the user typed are swapped for the same aliases before anything leaves the machine. */
-export function aliasIntent(intent: string, snap: Snapshot): string {
-  return [...snap.sources]
-    .sort((a, b) => b.name.length - a.name.length)
-    .reduce(
-      (t, s) =>
-        t.replace(
-          new RegExp(`(?<![\\w])${s.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "gi"),
-          aliasFor(snap, s.id),
-        ),
-      intent,
-    );
+/** Names the person wrote are swapped for the same stand-ins before anything leaves the machine. */
+export function aliasIntent(intent: string, snap: Snapshot, aliases = true): string {
+  return namesOf(snap.sources.filter((s) => hidden(s, aliases))).reduce(
+    (t, { name, id }) =>
+      t.replace(
+        new RegExp(`(?<![\\w])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "gi"),
+        aliasFor(snap, id),
+      ),
+    intent,
+  );
 }
