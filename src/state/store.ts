@@ -23,6 +23,7 @@ import { browserKit } from "@/media/kit";
 import { aliasIntent, buildContext, type GenContext } from "@/openui/context";
 import { guard, type PanelInfo } from "@/openui/guard";
 import { answerByRules, program, type Answer, type Scene } from "@/openui/standard";
+import { named } from "@/engine/names";
 import { programText } from "@/openui/prompt";
 import spec from "@/openui/generated/schema.json";
 import * as api from "./api";
@@ -937,7 +938,8 @@ function settle(
   more: Partial<Gen> = {},
   ctx = contextFor(false),
 ): boolean {
-  const g = guard(text, schema, ctx);
+  const ai = source === "live" || source === "replay",
+    g = guard(text, schema, ctx, ai ? named(request, get().snapshot!.sources) : undefined);
   if (!g.ok) {
     if (source === "button" || source === "rules")
       console.error("Cuegrade built an invalid panel", g.problems, text);

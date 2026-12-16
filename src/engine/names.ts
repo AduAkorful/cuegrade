@@ -99,5 +99,8 @@ export function mentions(text: string, sources: AudioSource[]): Mention[] {
   }
   return out.sort((a, b) => a.start - b.start);
 }
+/** The sources a request names, so nothing private is added on the strength of "everything". */
+export const named = (text: string, sources: AudioSource[]): Set<string> =>
+  new Set(mentions(text, sources).flatMap((m) => m.ids));
 export const listed = (a: string[]) =>
   a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`;

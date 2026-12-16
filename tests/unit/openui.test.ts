@@ -3,6 +3,7 @@ import { GenRequest, aliasIntent, buildContext, type GenContext } from "@/openui
 import { guard } from "@/openui/guard";
 import { answerByRules, ideas, program, type Scene } from "@/openui/standard";
 import { programText } from "@/openui/prompt";
+import { named as sourcesNamed } from "@/engine/names";
 import schema from "@/openui/generated/schema.json";
 import { checkConfiguration } from "@/engine/routes";
 import { alignTime, comparable } from "@/proof/align";
@@ -249,5 +250,15 @@ describe("programText", () => {
   it("leaves a bare program alone and copes with a half-streamed one", () => {
     expect(programText(body)).toBe(body);
     expect(programText("]]>openui:content?thesys=true\n```openui-lang\nroot = Sta")).toBe("root = Sta");
+  });
+});
+
+describe("kept-out sources", () => {
+  const c = ctx({ requirements: [{ sourceId: "src_guest", track: 1, expectation: "absent" }] });
+  const add = `root = Stage([r1], null, "Everyone should be on track 1.")\nr1 = Requirement("src_guest", 1, "present")`;
+  const ask = (request: string) => guard(add, schema as never, c, sourcesNamed(request, S.sources));
+  it("stay out unless the request names them", () => {
+    expect(ask("Put everything in one mix").problems.join()).toMatch(/meant to stay out/);
+    expect(ask("Let the guest be heard too").ok).toBe(true);
   });
 });

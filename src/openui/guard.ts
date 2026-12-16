@@ -30,7 +30,13 @@ const CLAIM =
   /\b(passed|verified|proven|guaranteed|confirmed|(is|are|it's|that's|now|been) (fixed|safe|private|working)|i(?:'ve| have)? (?:just )?(changed|fixed|muted|unmuted|turned|set|recorded|checked|tested))\b/i;
 
 /** Syntax validity comes from the official parser; this checks meaning: known IDs, sane size, no contradictions, nothing that implies evidence we don't have. */
-export function guard(program: string, schema: LibraryJSONSchema, ctx: GenContext): GuardResult {
+export function guard(
+  program: string,
+  schema: LibraryJSONSchema,
+  ctx: GenContext,
+  /** Sources the request names. Given for AI answers, which may not put any other kept-out source on the recording. */
+  asked?: ReadonlySet<string>,
+): GuardResult {
   let parsed: ParseResult | null = null;
   try {
     parsed = createParser(schema, ROOT).parse(program);
@@ -64,6 +70,10 @@ export function guard(program: string, schema: LibraryJSONSchema, ctx: GenContex
     add("Query and Mutation aren't available.");
   const ids = new Map(ctx.sources.map((s) => [s.id, s])),
     seen = new Map<string, string>();
+  const keptOut = (id: string) => {
+    const r = ctx.requirements.filter((x) => x.sourceId === id);
+    return r.length > 0 && r.every((x) => x.expectation === "absent");
+  };
   let nodes = 0;
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const visit = (v: unknown, depth: number): void => {
@@ -80,6 +90,10 @@ export function guard(program: string, schema: LibraryJSONSchema, ctx: GenContex
       if (!ids.has(sourceId)) return add(`Requirement uses unknown source "${sourceId}".`);
       if (ctx.recordedTracks && expectation === "present" && !ctx.recordedTracks.includes(track))
         return add(`Track ${track} isn't recorded. Use one of ${ctx.recordedTracks.join(", ")}.`);
+      if (asked && expectation === "present" && keptOut(sourceId) && !asked.has(sourceId))
+        add(
+          `${sourceId} is meant to stay out of the recording and the request doesn't name it. Leave it out, or ask with a Question.`,
+        );
       const k = assertionId(sourceId, track),
         prev = seen.get(k);
       if (prev && prev !== expectation) return add(`${k} is required to be both present and absent.`);
