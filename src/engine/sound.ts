@@ -1,0 +1,62 @@
+/** Level advice from a real recording. It compares sources on the same track; it never judges whether something sounds good. */
+import { VOLUME_MAX_DB, type AudioSource, type Receipt, type TrackNo } from "@/domain/schemas";
+export const QUIET_GAP_DB = 6,
+  HEADROOM_DB = -1,
+  GAIN_MAX = 18;
+const VOICE_KIND = /^(wasapi_input|coreaudio_input|pulse_input|alsa_input|jack_input)/,
+  VOICE_NAME = /\b(mic|microphone|voice|host|guest|caller|me|headset|narrat\w*|commentary)\b/i;
+export const isVoice = (s: Pick<AudioSource, "inputKind" | "name">) =>
+  VOICE_KIND.test(s.inputKind) || VOICE_NAME.test(s.name);
+export interface Level {
+  rms: number;
+  peak: number;
+}
+export const levelOf = (r: Receipt | null, sourceId: string, track: TrackNo): Level | null => {
+  const m = r?.measurements.find(
+    (x) => x.sourceId === sourceId && x.track === track && x.signal === "present",
+  );
+  return m && m.rmsDbfs !== null && m.peakDbfs !== null ? { rms: m.rmsDbfs, peak: m.peakDbfs } : null;
+};
+export interface LevelAdvice {
+  sourceId: string;
+  otherId: string;
+  gapDb: number;
+  gainDb: number;
+  limited: boolean;
+}
+/** How far a source can go up: OBS's range we allow, and the room left before its loudest moment would clip. */
+export const gainRoom = (s: AudioSource, l: Level) =>
+  Math.max(0, Math.floor(Math.min(GAIN_MAX, VOLUME_MAX_DB - (s.volumeDb ?? 0), HEADROOM_DB - l.peak)));
+export function compareLevel(
+  r: Receipt | null,
+  s: AudioSource,
+  sources: AudioSource[],
+  track: TrackNo,
+): LevelAdvice | null {
+  const me = levelOf(r, s.id, track);
+  if (!me || s.volumeDb === null) return null;
+  const other = sources
+    .flatMap((x) => {
+      const l = x.id === s.id ? null : levelOf(r, x.id, track);
+      return l ? [{ id: x.id, l }] : [];
+    })
+    .sort((a, b) => b.l.rms - a.l.rms)[0];
+  if (!other) return null;
+  const gapDb = other.l.rms - me.rms,
+    want = Math.round(gapDb),
+    room = gainRoom(s, me);
+  return {
+    sourceId: s.id,
+    otherId: other.id,
+    gapDb,
+    gainDb: Math.max(0, Math.min(want, room)),
+    limited: want > room,
+  };
+}
+/** The quietest voice that is clearly under something else, if there is one. */
+export const quietVoice = (r: Receipt | null, sources: AudioSource[], track: TrackNo) =>
+  sources
+    .filter(isVoice)
+    .flatMap((s) => compareLevel(r, s, sources, track) ?? [])
+    .filter((a) => a.gapDb >= QUIET_GAP_DB && a.gainDb >= 1)
+    .sort((a, b) => b.gapDb - a.gapDb)[0] ?? null;

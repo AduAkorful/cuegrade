@@ -1,0 +1,103 @@
+/** Links everyday words to the person's own sources, whatever they are called. */
+import type { AudioSource } from "@/domain/schemas";
+interface Kind {
+  key: "voice" | "guest" | "game" | "music" | "crew" | "call";
+  name: RegExp;
+  words: RegExp;
+  hue: number;
+}
+const KINDS: Kind[] = [
+  {
+    key: "crew",
+    name: /\b(talkback|producer|crew|director|intercom)\b/i,
+    words: /\b(talkback|producers?|crew|director)\b/gi,
+    hue: 3,
+  },
+  {
+    key: "call",
+    name: /\b(discord|call|chat|zoom|skype|teams|voicemeeter)\b/i,
+    words: /\b(discord|(?:private )?call|friends?|chat)\b/gi,
+    hue: 5,
+  },
+  {
+    key: "guest",
+    name: /\b(guest|caller|co-?host|remote)\b/i,
+    words: /\b(guests?|caller|co-?host)\b/gi,
+    hue: 1,
+  },
+  {
+    key: "music",
+    name: /\b(music|spotify|song|jingles?|soundtrack|bgm)\b/i,
+    words: /\b(music|songs?|soundtrack)\b/gi,
+    hue: 2,
+  },
+  {
+    key: "game",
+    name: /\b(game\w*|desktop|pc|computer)\b/i,
+    words: /\b(game|gameplay|desktop(?: audio)?)\b/gi,
+    hue: 4,
+  },
+  {
+    key: "voice",
+    name: /\b(mic\w*|host|voice|headset|me|narrat\w*)\b/i,
+    words: /\b(my (?:own )?(?:mic(?:rophone)?|voice)|mic|microphone|host|myself)\b/gi,
+    hue: 0,
+  },
+];
+export const kindOf = (s: Pick<AudioSource, "name" | "inputKind" | "flags">) =>
+  KINDS.find((k) => k.name.test(s.name)) ??
+  (s.flags.includes("desktop-capture") ? KINDS[4]! : /input/.test(s.inputKind) ? KINDS[5]! : null);
+/** Block colour and the lighter tint its waveform uses. */
+export const HUES = [
+  ["#2b4bf2", "#c6d1ff"],
+  ["#cf3a10", "#ffe0d6"],
+  ["#0a7d66", "#b4f3e0"],
+  ["#8f3fd1", "#ecd6ff"],
+  ["#d3186b", "#ffd0e4"],
+  ["#6a4be8", "#ddd5ff"],
+] as const;
+export type Hue = (typeof HUES)[number];
+/** Familiar kinds keep their colour; anything else takes the next one that's free. */
+export function huesFor(sources: AudioSource[]): Record<string, Hue> {
+  const out: Record<string, Hue> = {},
+    used = new Set<number>(),
+    later: string[] = [];
+  for (const s of sources) {
+    const k = kindOf(s);
+    if (k && !used.has(k.hue)) {
+      used.add(k.hue);
+      out[s.id] = HUES[k.hue]!;
+    } else later.push(s.id);
+  }
+  later.forEach((id, i) => {
+    const free = HUES.findIndex((_, h) => !used.has(h)),
+      h = free < 0 ? i % HUES.length : free;
+    used.add(h);
+    out[id] = HUES[h]!;
+  });
+  return out;
+}
+export interface Mention {
+  start: number;
+  end: number;
+  ids: string[];
+}
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Where a text names a source: its exact name first, then an everyday word for its kind. */
+export function mentions(text: string, sources: AudioSource[]): Mention[] {
+  const out: Mention[] = [],
+    free = (a: number, b: number) => out.every((m) => b <= m.start || a >= m.end);
+  const take = (re: RegExp, ids: string[]) => {
+    for (const m of text.matchAll(re))
+      if (free(m.index, m.index + m[0].length)) out.push({ start: m.index, end: m.index + m[0].length, ids });
+  };
+  for (const s of [...sources].sort((a, b) => b.name.length - a.name.length))
+    if (s.name.trim()) take(new RegExp(`(?<![\\p{L}\\p{N}])${esc(s.name)}(?![\\p{L}\\p{N}])`, "giu"), [s.id]);
+  for (const k of KINDS) {
+    const ids = sources.filter((s) => kindOf(s) === k).map((s) => s.id);
+    if (ids.length) take(k.words, ids);
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+export const listed = (a: string[]) =>
+  a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`;
