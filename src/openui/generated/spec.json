@@ -1,0 +1,400 @@
+{
+ "root": "Stage",
+ "components": {
+  "Stage": {
+   "signature": "Stage(requirements: Requirement[], show?: Panel | Question, reply?: string)",
+   "description": "The answer to one request."
+  },
+  "Requirement": {
+   "signature": "Requirement(sourceId: string, track: 1 | 2 | 3 | 4 | 5 | 6, expectation: \"present\" | \"absent\")",
+   "description": "One wish: this source must be present on, or absent from, this track. Never drawn as a control; it updates the sentence above the picture."
+  },
+  "Panel": {
+   "signature": "Panel(title: string, controls: (Why | FixRoute | Level | Tone | Listen | TrackGrid | Note)[], about?: string)",
+   "description": "A small set of controls that opens inside one source's block, or across the picture when it covers several."
+  },
+  "Question": {
+   "signature": "Question(prompt: string, options: string[])",
+   "description": "Asks what the person meant. Each option is a complete request they can pick."
+  },
+  "Why": {
+   "signature": "Why(sourceId: string)",
+   "description": "Plain-words reason this source is or isn't recorded, read from OBS."
+  },
+  "FixRoute": {
+   "signature": "FixRoute(sourceId: string)",
+   "description": "Shows the exact OBS change that makes this source match what the person wants, with a button to make it. Asks about headphones when that matters."
+  },
+  "Level": {
+   "signature": "Level(sourceId: string, againstId?: string)",
+   "description": "Compares how loud a source was recorded against another, with a volume slider and a live preview."
+  },
+  "Tone": {
+   "signature": "Tone(sourceId: string, low: number, mid: number, high: number)",
+   "description": "Low, mid and high sliders for a source's tone in dB, with a live preview. The numbers are starting positions."
+  },
+  "Listen": {
+   "signature": "Listen(sourceId: string)",
+   "description": "Plays this source's part of the latest recording, and the one before it when there is one."
+  },
+  "TrackGrid": {
+   "signature": "TrackGrid(sourceIds?: string[])",
+   "description": "Grid of sources and tracks where the person can switch each cell on or off. For separate tracks."
+  },
+  "Note": {
+   "signature": "Note(text: string)",
+   "description": "One short piece of guidance. Never a result."
+  }
+ },
+ "componentGroups": [
+  {
+   "name": "Answer",
+   "components": [
+    "Stage",
+    "Requirement",
+    "Panel",
+    "Question"
+   ]
+  },
+  {
+   "name": "Who is recorded",
+   "components": [
+    "Why",
+    "FixRoute",
+    "TrackGrid"
+   ]
+  },
+  {
+   "name": "Sound",
+   "components": [
+    "Level",
+    "Tone",
+    "Listen"
+   ]
+  },
+  {
+   "name": "Words",
+   "components": [
+    "Note"
+   ]
+  }
+ ],
+ "schema": {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+   "Stage": {
+    "$ref": "#/$defs/Stage"
+   },
+   "Requirement": {
+    "$ref": "#/$defs/Requirement"
+   },
+   "Panel": {
+    "$ref": "#/$defs/Panel"
+   },
+   "Question": {
+    "$ref": "#/$defs/Question"
+   },
+   "Why": {
+    "$ref": "#/$defs/Why"
+   },
+   "FixRoute": {
+    "$ref": "#/$defs/FixRoute"
+   },
+   "Level": {
+    "$ref": "#/$defs/Level"
+   },
+   "Tone": {
+    "$ref": "#/$defs/Tone"
+   },
+   "Listen": {
+    "$ref": "#/$defs/Listen"
+   },
+   "TrackGrid": {
+    "$ref": "#/$defs/TrackGrid"
+   },
+   "Note": {
+    "$ref": "#/$defs/Note"
+   }
+  },
+  "required": [
+   "Stage",
+   "Requirement",
+   "Panel",
+   "Question",
+   "Why",
+   "FixRoute",
+   "Level",
+   "Tone",
+   "Listen",
+   "TrackGrid",
+   "Note"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+   "Stage": {
+    "type": "object",
+    "properties": {
+     "requirements": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/Requirement"
+      }
+     },
+     "show": {
+      "anyOf": [
+       {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/Panel"
+         },
+         {
+          "$ref": "#/$defs/Question"
+         }
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reply": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "requirements"
+    ],
+    "additionalProperties": false,
+    "description": "The answer to one request."
+   },
+   "Requirement": {
+    "type": "object",
+    "properties": {
+     "sourceId": {
+      "type": "string"
+     },
+     "track": {
+      "anyOf": [
+       {
+        "type": "number",
+        "const": 1
+       },
+       {
+        "type": "number",
+        "const": 2
+       },
+       {
+        "type": "number",
+        "const": 3
+       },
+       {
+        "type": "number",
+        "const": 4
+       },
+       {
+        "type": "number",
+        "const": 5
+       },
+       {
+        "type": "number",
+        "const": 6
+       }
+      ]
+     },
+     "expectation": {
+      "type": "string",
+      "enum": [
+       "present",
+       "absent"
+      ]
+     }
+    },
+    "required": [
+     "sourceId",
+     "track",
+     "expectation"
+    ],
+    "additionalProperties": false,
+    "description": "One wish: this source must be present on, or absent from, this track. Never drawn as a control; it updates the sentence above the picture."
+   },
+   "Panel": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "controls": {
+      "type": "array",
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/Why"
+        },
+        {
+         "$ref": "#/$defs/FixRoute"
+        },
+        {
+         "$ref": "#/$defs/Level"
+        },
+        {
+         "$ref": "#/$defs/Tone"
+        },
+        {
+         "$ref": "#/$defs/Listen"
+        },
+        {
+         "$ref": "#/$defs/TrackGrid"
+        },
+        {
+         "$ref": "#/$defs/Note"
+        }
+       ]
+      }
+     },
+     "about": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "controls"
+    ],
+    "additionalProperties": false,
+    "description": "A small set of controls that opens inside one source's block, or across the picture when it covers several."
+   },
+   "Why": {
+    "type": "object",
+    "properties": {
+     "sourceId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "sourceId"
+    ],
+    "additionalProperties": false,
+    "description": "Plain-words reason this source is or isn't recorded, read from OBS."
+   },
+   "FixRoute": {
+    "type": "object",
+    "properties": {
+     "sourceId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "sourceId"
+    ],
+    "additionalProperties": false,
+    "description": "Shows the exact OBS change that makes this source match what the person wants, with a button to make it. Asks about headphones when that matters."
+   },
+   "Level": {
+    "type": "object",
+    "properties": {
+     "sourceId": {
+      "type": "string"
+     },
+     "againstId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "sourceId"
+    ],
+    "additionalProperties": false,
+    "description": "Compares how loud a source was recorded against another, with a volume slider and a live preview."
+   },
+   "Tone": {
+    "type": "object",
+    "properties": {
+     "sourceId": {
+      "type": "string"
+     },
+     "low": {
+      "type": "number",
+      "minimum": -12,
+      "maximum": 12
+     },
+     "mid": {
+      "type": "number",
+      "minimum": -12,
+      "maximum": 12
+     },
+     "high": {
+      "type": "number",
+      "minimum": -12,
+      "maximum": 12
+     }
+    },
+    "required": [
+     "sourceId",
+     "low",
+     "mid",
+     "high"
+    ],
+    "additionalProperties": false,
+    "description": "Low, mid and high sliders for a source's tone in dB, with a live preview. The numbers are starting positions."
+   },
+   "Listen": {
+    "type": "object",
+    "properties": {
+     "sourceId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "sourceId"
+    ],
+    "additionalProperties": false,
+    "description": "Plays this source's part of the latest recording, and the one before it when there is one."
+   },
+   "TrackGrid": {
+    "type": "object",
+    "properties": {
+     "sourceIds": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "additionalProperties": false,
+    "description": "Grid of sources and tracks where the person can switch each cell on or off. For separate tracks."
+   },
+   "Note": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "additionalProperties": false,
+    "description": "One short piece of guidance. Never a result."
+   },
+   "Question": {
+    "type": "object",
+    "properties": {
+     "prompt": {
+      "type": "string"
+     },
+     "options": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "prompt",
+     "options"
+    ],
+    "additionalProperties": false,
+    "description": "Asks what the person meant. Each option is a complete request they can pick."
+   }
+  }
+ }
+}

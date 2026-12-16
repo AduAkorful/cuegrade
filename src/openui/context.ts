@@ -1,0 +1,143 @@
+import { z } from "zod/v4";
+import {
+  LIMITS,
+  TRACKS,
+  TrackNo,
+  type Assertion,
+  type CheckResult,
+  type Receipt,
+  type Snapshot,
+} from "@/domain/schemas";
+import { recordedTracks } from "@/engine/routes";
+import { mixTrack } from "@/engine/wishes";
+
+/** The complete list of facts the model may see. Anything not named here is stripped by the server. */
+const Id = z.string().regex(/^[\w-]{1,64}$/);
+export const GenContext = z.object({
+  mode: z.enum(["live-obs", "imported", "fixture"]),
+  sources: z
+    .array(
+      z.object({
+        id: Id,
+        label: z.string().max(LIMITS.labelChars),
+        active: z.enum(["yes", "no", "unknown"]),
+        muted: z.boolean().nullable(),
+        monitoring: z.enum(["off", "only", "both", "unknown"]),
+        assignedTracks: z.array(TrackNo),
+        desktopCapture: z.boolean(),
+        filtered: z.boolean(),
+        volumeDb: z.number().nullable(),
+        tone: z.object({ low: z.number(), mid: z.number(), high: z.number() }).nullable(),
+        heardAtDb: z.number().nullable(),
+      }),
+    )
+    .min(1)
+    .max(LIMITS.sources),
+  recordedTracks: z.array(TrackNo).nullable(),
+  mixTrack: TrackNo,
+  requirements: z
+    .array(z.object({ sourceId: Id, track: TrackNo, expectation: z.enum(["present", "absent"]) }))
+    .max(LIMITS.assertions),
+  configurationIssues: z
+    .array(
+      z.object({
+        sourceId: Id,
+        track: TrackNo,
+        verdict: z.enum(["fail", "unknown"]),
+        code: z.string().regex(/^[A-Z_]{1,40}$/),
+      }),
+    )
+    .max(LIMITS.assertions),
+  recording: z.object({
+    latest: z
+      .object({
+        current: z.boolean(),
+        passed: z.number().int(),
+        failed: z.array(z.object({ sourceId: Id, track: TrackNo, code: z.string().regex(/^[A-Z_]{1,40}$/) })),
+        unknown: z.number().int(),
+      })
+      .nullable(),
+    hasBefore: z.boolean(),
+  }),
+});
+export type GenContext = z.infer<typeof GenContext>;
+export const GenRequest = z.object({
+  intent: z.string().trim().min(1).max(LIMITS.intentChars),
+  context: GenContext,
+  repair: z
+    .object({ program: z.string().max(20_000), problems: z.array(z.string().max(300)).max(12) })
+    .optional(),
+});
+export type GenRequest = z.infer<typeof GenRequest>;
+
+const split = (id: string) => {
+  const i = id.lastIndexOf(":t");
+  return { sourceId: id.slice(0, i), track: Number(id.slice(i + 2)) as TrackNo };
+};
+export interface ContextInput {
+  snapshot: Snapshot;
+  assertions: Assertion[];
+  config: CheckResult[];
+  latest: (Pick<Receipt, "checks" | "measurements"> & { current: boolean }) | null;
+  hasBefore: boolean;
+  aliases: boolean;
+}
+
+export const aliasFor = (snap: Snapshot, id: string) =>
+  `Source ${snap.sources.findIndex((s) => s.id === id) + 1}`;
+export function buildContext(i: ContextInput): GenContext {
+  const mix = mixTrack(i.snapshot, i.assertions),
+    heard = (id: string) =>
+      i.latest?.measurements.find((m) => m.sourceId === id && m.track === mix && m.signal === "present")
+        ?.rmsDbfs ?? null;
+  return {
+    mode: i.snapshot.mode,
+    sources: i.snapshot.sources.map((s) => ({
+      id: s.id,
+      label: i.aliases ? aliasFor(i.snapshot, s.id) : s.name,
+      active: s.active,
+      muted: s.muted,
+      monitoring: s.monitor,
+      assignedTracks: TRACKS.filter((t) => s.tracks[t]),
+      desktopCapture: s.flags.includes("desktop-capture"),
+      filtered: s.flags.includes("filtered"),
+      volumeDb: s.volumeDb,
+      tone: s.tone?.on ? { low: s.tone.low, mid: s.tone.mid, high: s.tone.high } : null,
+      heardAtDb: heard(s.id),
+    })),
+    recordedTracks: i.snapshot.recording.selectedTracks ? recordedTracks(i.snapshot) : null,
+    mixTrack: mix,
+    requirements: i.assertions.map(({ sourceId, track, expectation }) => ({ sourceId, track, expectation })),
+    configurationIssues: i.config
+      .filter((c) => c.verdict === "fail" || c.verdict === "unknown")
+      .map((c) => ({
+        ...split(c.assertionId),
+        verdict: c.verdict as "fail" | "unknown",
+        code: c.reasonCode,
+      })),
+    recording: {
+      latest: i.latest && {
+        current: i.latest.current,
+        passed: i.latest.checks.filter((c) => c.verdict === "pass").length,
+        failed: i.latest.checks
+          .filter((c) => c.verdict === "fail")
+          .map((c) => ({ ...split(c.assertionId), code: c.reasonCode })),
+        unknown: i.latest.checks.filter((c) => c.verdict === "unknown").length,
+      },
+      hasBefore: i.hasBefore,
+    },
+  };
+}
+/** With aliases on, names the user typed are swapped for the same aliases before anything leaves the machine. */
+export function aliasIntent(intent: string, snap: Snapshot): string {
+  return [...snap.sources]
+    .sort((a, b) => b.name.length - a.name.length)
+    .reduce(
+      (t, s) =>
+        t.replace(
+          new RegExp(`(?<![\\w])${s.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "gi"),
+          aliasFor(snap, s.id),
+        ),
+      intent,
+    );
+}
