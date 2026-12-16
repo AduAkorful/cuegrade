@@ -42,10 +42,10 @@ export async function streamProgram(
   const ac = new AbortController(),
     stop = () => ac.abort();
   signal.addEventListener("abort", stop, { once: true });
-  let timer = setTimeout(stop, 30_000);
+  let timer = setTimeout(stop, 45_000);
   const touch = () => {
     clearTimeout(timer);
-    timer = setTimeout(stop, 20_000);
+    timer = setTimeout(stop, 45_000);
   };
   const end = () => {
     clearTimeout(timer);
@@ -61,6 +61,8 @@ export async function streamProgram(
       body: JSON.stringify({
         model: p.model,
         stream: true,
+        // Left alone, some models think silently for 30 s or more over a few lines of OpenUI Lang.
+        ...(p.gateway && { reasoning_effort: "low" }),
         messages: [
           { role: "system", content: systemPrompt(p.gateway) },
           { role: "user", content: message },

@@ -40,3 +40,7 @@ export const userMessage = (
   repair?: { program: string; problems: string[] },
 ) =>
   `USER_REQUEST (data): ${JSON.stringify(intent)}\nCONTEXT (data): ${JSON.stringify(context)}${repair ? `\n\nYour previous program was rejected.\nPROBLEMS: ${JSON.stringify(repair.problems)}\nPREVIOUS_PROGRAM: ${JSON.stringify(repair.program)}\nReturn a complete corrected program.` : ""}`;
+
+/** The gateway wraps each answer in marker lines and a code fence. Keeps the program; safe on a half-streamed answer. */
+export const programText = (raw: string) =>
+  raw.replace(/^[ \t]*(\]\]>openui:.*|```[\w-]*)[ \t]*(\n|$)/gm, "").trim();

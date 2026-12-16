@@ -23,6 +23,7 @@ import { browserKit } from "@/media/kit";
 import { aliasIntent, buildContext, type GenContext } from "@/openui/context";
 import { guard, type PanelInfo } from "@/openui/guard";
 import { answerByRules, program, type Answer, type Scene } from "@/openui/standard";
+import { programText } from "@/openui/prompt";
 import spec from "@/openui/generated/schema.json";
 import * as api from "./api";
 import { player, preview } from "./player";
@@ -1044,7 +1045,7 @@ async function generate(request: string) {
         if (ac.signal.aborted) return;
         const early = guard(text, schema, ctx).panel;
         set((x) => ({
-          gen: { ...x.gen, program: real(text), model },
+          gen: { ...x.gen, program: real(programText(text)), model },
           ...(early?.about && early.title ? { panel: { ...early, title: real(early.title) } } : {}),
         }));
       }
@@ -1056,7 +1057,7 @@ async function generate(request: string) {
       );
     }
     if (ac.signal.aborted) return;
-    text = real(text.replace(/^\s*```[\w-]*\n|\n```\s*$/g, ""));
+    text = real(programText(text));
     if (
       settle(
         text,

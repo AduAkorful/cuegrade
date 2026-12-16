@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GenRequest, aliasIntent, buildContext, type GenContext } from "@/openui/context";
 import { guard } from "@/openui/guard";
 import { answerByRules, ideas, program, type Scene } from "@/openui/standard";
+import { programText } from "@/openui/prompt";
 import schema from "@/openui/generated/schema.json";
 import { checkConfiguration } from "@/engine/routes";
 import { alignTime, comparable } from "@/proof/align";
@@ -235,5 +236,18 @@ describe("markdown report", () => {
     expect(md).toContain("# A \\| \\<script\\>");
     expect(md).not.toContain("<script>");
     expect(md).toContain("What this doesn't prove");
+  });
+});
+
+describe("programText", () => {
+  const body = 'root = Stage([], null, "Hi")\nr1 = Requirement("a", 1, "present")';
+  it("unwraps the gateway's markers and code fence", () => {
+    expect(
+      programText(`\n]]>openui:content?thesys=true\n\`\`\`openui-lang\n${body}\n\`\`\`\n]]>openui:end\n`),
+    ).toBe(body);
+  });
+  it("leaves a bare program alone and copes with a half-streamed one", () => {
+    expect(programText(body)).toBe(body);
+    expect(programText("]]>openui:content?thesys=true\n```openui-lang\nroot = Sta")).toBe("root = Sta");
   });
 });
