@@ -537,6 +537,41 @@ h1:focus-visible {
   gap: 8px;
   justify-items: start;
 }
+/* A choice and what it will do stay together as one card. */
+.pan > [aria-busy] > div > .pick {
+  width: 100%;
+  max-width: 560px;
+  padding: 14px 16px;
+  border: 1px solid #ffffff2e;
+  border-radius: 12px;
+  background: #ffffff0a;
+}
+.pan > [aria-busy] > div > .pick .ops {
+  color: #aab2bf;
+  font-size: 15px;
+  list-style: none;
+}
+/* A grid and the question about it sit side by side, so nothing is pushed under the input. */
+@media (min-width: 1000px) {
+  .sheet .pan:has(.grid) {
+    max-width: 1120px;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 64px;
+    align-items: start;
+  }
+  .pan:has(.grid) > [aria-busy],
+  .pan:has(.grid) > [aria-busy] > div {
+    display: contents;
+  }
+  .pan:has(.grid) .grid {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+  }
+  .pan:has(.grid) > [aria-busy] > div > :not(.grid),
+  .pan:has(.grid) > .link {
+    grid-column: 2;
+  }
+}
 .ops {
   font-size: 16px;
 }
@@ -547,8 +582,8 @@ h1:focus-visible {
   position: absolute;
   inset: 0;
   z-index: 4;
-  background: #0c0e12ee;
-  padding: 28px;
+  background: #0c0e12;
+  padding: 28px 28px 40px;
   display: flex;
   align-items: center;
   overflow: auto;

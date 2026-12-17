@@ -62,6 +62,15 @@ Open a second window on OBS's **Filters** for Host. You will cut to it once.
 
 If you run long, cut shot 4's typing, not the proof.
 
+## The model varies, so plan for two good screens
+
+The AI composes the screen fresh each time. For the first request I saw two different results on real runs, and both are fine for the video:
+
+- **A track grid beside one question**, "Do you still want Guest in your headphones?", with two buttons. This is the one the shot table describes.
+- **The blocks themselves carrying the fix**: Guest reads "Won't be recorded", with "Put Guest back" under it, and Talkback offers "Take it off". If you get this one, press **Put Guest back**, then **Take it off**, and say "It found both problems and tells me exactly what it will change."
+
+If a take gives you something odd, press **Close** and ask again. Don't cut between takes inside one shot.
+
 ## Optional beat, if you have a second take
 
 Type _undo that_ or press **Undo** after the filters go on. The filters disappear from OBS's Filters window. This shows the change is safe, but it costs about five seconds, so use it only if the first 50 seconds come in under time.
