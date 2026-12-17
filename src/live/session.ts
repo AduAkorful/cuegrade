@@ -58,7 +58,11 @@ const token = () =>
 const current = (s: Snapshot, op: PatchOperation) => {
   const x = s.sources.find((y) => y.id === op.sourceId);
   if (!x) return undefined;
-  return op.field === "volume" ? x.volumeDb : op.field === "tone" ? x.tone : x[op.field];
+  if (op.field === "filter") {
+    const f = x.effects?.find((e) => e.name === op.name && e.kind === op.kind);
+    return f ? { on: f.on, settings: f.settings } : null;
+  }
+  return op.field === "volume" ? x.volumeDb : x[op.field];
 };
 
 export class Session<F = File> {
@@ -162,9 +166,20 @@ export class Session<F = File> {
       operations = plan.operations;
       unresolved = plan.unresolved;
     } else {
-      operations = z.array(PatchOperation).max(8).parse(c.operations);
-      if (operations.some((x) => x.field !== "volume" && x.field !== "tone"))
+      operations = z.array(PatchOperation).max(16).parse(c.operations);
+      if (operations.some((x) => x.field === "tracks"))
         throw new AppError("INVALID", "That isn't a sound change.");
+      // A ducking filter names another source. It has to be one of these.
+      const names = new Set(["none", ...snap.sources.map((x) => x.obsName ?? x.name)]);
+      if (
+        operations.some(
+          (x) =>
+            x.field === "filter" &&
+            typeof x.after?.settings.sidechain_source === "string" &&
+            !names.has(x.after.settings.sidechain_source),
+        )
+      )
+        throw new AppError("STALE", "That source was renamed or removed in OBS. Try again.", true);
       if (operations.some((x) => digest(current(snap, x)) !== digest(x.before)))
         throw new AppError("STALE", "That setting changed in OBS since you last looked. Try again.", true);
     }

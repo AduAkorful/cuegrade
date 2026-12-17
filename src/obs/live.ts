@@ -2,7 +2,10 @@ import OBSWebSocket, { EventSubscription } from "obs-websocket-js";
 import {
   LIMITS,
   TRACKS,
+  FilterKind,
   type AudioSource,
+  type FilterState,
+  type SourceFilter,
   type MonitorMode,
   type PatchOperation,
   type Snapshot,
@@ -29,7 +32,7 @@ const MON_OUT = {
 } as const;
 const AUDIO_CAP = 1 << 1; // OBS_SOURCE_AUDIO
 const TONE_FILTER = "Cuegrade tone",
-  TONE_KIND = "basic_eq_filter"; // the only filter Cuegrade ever creates, changes or removes
+  TONE_KIND = "basic_eq_filter";
 const cents = (v: number) => Math.round(v * 100) / 100; // OBS stores volume as a multiplier, so decibels come back with float noise
 const toneOf = (f: Any | undefined): Tone | null =>
   f
@@ -42,6 +45,21 @@ const toneOf = (f: Any | undefined): Tone | null =>
     : null;
 const ours = (list: unknown) =>
   (list as Any[] | undefined)?.find((f) => f.filterName === TONE_FILTER && f.filterKind === TONE_KIND);
+const stateOf = (f: Any): FilterState => ({
+  on: f.filterEnabled === true,
+  settings: Object.fromEntries(
+    Object.entries((f.filterSettings ?? {}) as Record<string, unknown>).filter(([, v]) =>
+      ["number", "string", "boolean"].includes(typeof v),
+    ),
+  ) as FilterState["settings"],
+});
+const effectsOf = (list: unknown): SourceFilter[] =>
+  ((list as Any[] | undefined) ?? [])
+    .flatMap((f) => {
+      const kind = FilterKind.safeParse(f.filterKind);
+      return kind.success ? [{ name: String(f.filterName), kind: kind.data, ...stateOf(f) }] : [];
+    })
+    .slice(0, 32);
 const bool = (v: unknown) => (typeof v === "boolean" ? v : null);
 const REQUIRED = [
   "GetInputList",
@@ -59,6 +77,10 @@ const REQUIRED = [
   "SetSourceFilterSettings",
   "SetSourceFilterEnabled",
   "RemoveSourceFilter",
+  "GetInputAudioBalance",
+  "SetInputAudioBalance",
+  "GetInputAudioSyncOffset",
+  "SetInputAudioSyncOffset",
   "GetProfileParameter",
   "GetRecordStatus",
   "GetStreamStatus",
@@ -289,13 +311,15 @@ export class LiveObs {
     const sources: AudioSource[] = [];
     for (const i of audio.slice(0, LIMITS.sources)) {
       const at = { inputUuid: i.inputUuid };
-      const [mute, vol, mon, trk, act, filters] = await Promise.all([
+      const [mute, vol, mon, trk, act, filters, balance, sync] = await Promise.all([
         this.attempt("GetInputMute", at),
         this.attempt("GetInputVolume", at),
         this.attempt("GetInputAudioMonitorType", at),
         this.attempt("GetInputAudioTracks", at),
         this.attempt("GetSourceActive", { sourceUuid: i.inputUuid }),
         this.attempt("GetSourceFilterList", { sourceUuid: i.inputUuid }),
+        this.attempt("GetInputAudioBalance", at),
+        this.attempt("GetInputAudioSyncOffset", at),
       ]);
       if (!mute && !vol && !trk) continue; // video-only input
       const flags: string[] = [];
@@ -316,7 +340,9 @@ export class LiveObs {
         tracks: Object.fromEntries(
           TRACKS.map((t) => [t, bool(trk?.inputAudioTracks?.[String(t)])]),
         ) as unknown as TrackMap,
-        ...(filters ? { tone: toneOf(ours(filters.filters)) } : {}),
+        ...(filters ? { tone: toneOf(ours(filters.filters)), effects: effectsOf(filters.filters) } : {}),
+        balance: typeof balance?.inputAudioBalance === "number" ? cents(balance.inputAudioBalance) : null,
+        sync: typeof sync?.inputAudioSyncOffset === "number" ? sync.inputAudioSyncOffset : null,
         sceneMembership: active === "yes" && sceneName ? [sceneName] : [],
         flags,
       });
@@ -423,11 +449,33 @@ export class LiveObs {
     else if (op.field === "volume")
       await this.call("SetInputVolume", { inputUuid: uuid, inputVolumeDb: op[to] });
     else if (op.field === "tone") await this.writeTone(uuid, op[to]);
+    else if (op.field === "filter") await this.writeFilter(uuid, op, op[to]);
+    else if (op.field === "balance")
+      await this.call("SetInputAudioBalance", { inputUuid: uuid, inputAudioBalance: op[to] });
+    else if (op.field === "sync")
+      await this.call("SetInputAudioSyncOffset", { inputUuid: uuid, inputAudioSyncOffset: op[to] });
     else
       await this.call("SetInputAudioTracks", {
         inputUuid: uuid,
         inputAudioTracks: Object.fromEntries(TRACKS.map((t) => [String(t), op[to][t] === true])),
       });
+  }
+  private async filter(uuid: string, name: string, kind: string): Promise<Any | undefined> {
+    const list = ((await this.call("GetSourceFilterList", { sourceUuid: uuid })) as Any).filters as Any[];
+    return list.find((f) => f.filterName === name && f.filterKind === kind);
+  }
+  private async writeFilter(uuid: string, op: { name: string; kind: string }, state: FilterState | null) {
+    const at = { sourceUuid: uuid, filterName: op.name },
+      have = await this.filter(uuid, op.name, op.kind);
+    if (!state) {
+      if (have) await this.call("RemoveSourceFilter", at);
+      return;
+    }
+    if (have)
+      await this.call("SetSourceFilterSettings", { ...at, filterSettings: state.settings, overlay: false });
+    else
+      await this.call("CreateSourceFilter", { ...at, filterKind: op.kind, filterSettings: state.settings });
+    await this.call("SetSourceFilterEnabled", { ...at, filterEnabled: state.on });
   }
   private async writeTone(uuid: string, tone: Tone | null) {
     const at = { sourceUuid: uuid, filterName: TONE_FILTER },
@@ -441,7 +489,16 @@ export class LiveObs {
     else await this.call("CreateSourceFilter", { ...at, filterKind: TONE_KIND, filterSettings });
     await this.call("SetSourceFilterEnabled", { ...at, filterEnabled: tone.on });
   }
-  private async read(uuid: string, field: PatchOperation["field"]): Promise<unknown> {
+  private async read(uuid: string, op: PatchOperation): Promise<unknown> {
+    const field = op.field;
+    if (op.field === "filter") {
+      const f = await this.filter(uuid, op.name, op.kind);
+      return f ? stateOf(f) : null;
+    }
+    if (field === "balance")
+      return cents(((await this.call("GetInputAudioBalance", { inputUuid: uuid })) as Any).inputAudioBalance);
+    if (field === "sync")
+      return ((await this.call("GetInputAudioSyncOffset", { inputUuid: uuid })) as Any).inputAudioSyncOffset;
     if (field === "muted")
       return bool(((await this.call("GetInputMute", { inputUuid: uuid })) as Any).inputMuted);
     if (field === "monitor")
@@ -468,7 +525,7 @@ export class LiveObs {
       from = direction === "apply" ? "before" : "after";
     const list = direction === "apply" ? ops : [...ops].reverse();
     for (const op of list)
-      if (digest(await this.read(this.uuidOf(snap, op.sourceId), op.field)) !== digest(op[from]))
+      if (digest(await this.read(this.uuidOf(snap, op.sourceId), op)) !== digest(op[from]))
         throw new AppError(
           "CONFLICT",
           "A setting changed in OBS since this was prepared. Nothing was written. Refresh and review again.",
@@ -476,30 +533,32 @@ export class LiveObs {
           409,
         );
     const done: PatchOperation[] = [],
-      results: { sourceId: string; field: string; ok: boolean; restored?: boolean }[] = [];
+      results: { sourceId: string; field: string; ok: boolean; restored?: boolean }[] = [],
+      tried: PatchOperation[] = [];
     for (const op of list) {
       const uuid = this.uuidOf(snap, op.sourceId);
       let ok = false;
       try {
         await this.assertIdle();
         await this.write(uuid, op, to);
-        ok = digest(await this.read(uuid, op.field)) === digest(op[to]);
+        ok = digest(await this.read(uuid, op)) === digest(op[to]);
       } catch {
         ok = false;
       }
       results.push({ sourceId: op.sourceId, field: op.field, ok });
+      tried.push(op);
       if (ok) {
         done.push(op);
         continue;
       }
       for (const d of [...done, op].reverse()) {
-        const r = results.find((x) => x.sourceId === d.sourceId && x.field === d.field)!;
+        const r = results[tried.indexOf(d)]!;
         try {
           await this.assertIdle();
           const u = this.uuidOf(snap, d.sourceId),
-            now = digest(await this.read(u, d.field));
+            now = digest(await this.read(u, d));
           if (now === digest(d[to])) await this.write(u, d, from);
-          r.restored = digest(await this.read(u, d.field)) === digest(d[from]);
+          r.restored = digest(await this.read(u, d)) === digest(d[from]);
         } catch {
           r.restored = false;
         }

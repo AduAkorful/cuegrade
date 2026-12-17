@@ -36,7 +36,17 @@ describe("schema", () => {
         after: { low: 40, mid: 0, high: 0, on: true },
         reason: "",
       },
-      { field: "monitor", sourceId: "a", before: "off", after: "only", reason: "" },
+      { field: "monitor", sourceId: "a", before: "off", after: "unknown", reason: "" },
+      { field: "device", sourceId: "a", before: "x", after: "y", reason: "" },
+      {
+        field: "filter",
+        sourceId: "a",
+        name: "v",
+        kind: "vst_filter",
+        before: null,
+        after: null,
+        reason: "",
+      },
     ])
       expect(Patch.safeParse({ ...base, operations: [op] }).success).toBe(false);
   });

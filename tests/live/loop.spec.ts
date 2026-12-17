@@ -316,3 +316,82 @@ test("real OBS: a label hears the source, changes the words, and renames nothing
   await h1(page, "That’s everyone you asked for.");
   expect(await names()).toEqual(before);
 });
+
+test("real OBS: every filter and source setting is written, read back, and undone", async ({
+  page,
+}, info) => {
+  const shot = (n: string) => page.screenshot({ path: info.outputPath(`${n}.png`) });
+  const kinds = async (n: string) => (await filters(n)).map((f) => f.filterKind).sort();
+  const apply = async (request: string, n: string) => {
+    await say(page, request);
+    await expect(page.locator(".pan .ops li").first()).toBeVisible();
+    await shot(`${n}-ask`);
+    await b(page, "Apply in OBS").click();
+    await expect(page.locator(".ans")).toContainText("Done in OBS, and read back");
+  };
+  const undo = async () => {
+    await b(page, "Undo").click();
+    await expect(page.locator(".ans")).toContainText("Undone");
+  };
+  await ready(page);
+  await apply("Remove the background noise on Host, add a gate and a limiter to Host", "noise");
+  expect(await kinds("Host")).toEqual(["limiter_filter", "noise_gate_filter", "noise_suppress_filter_v2"]);
+  // Noise is cleaned first and the limiter sits last.
+  const order = (await filters("Host")).map((f) => f.filterKind);
+  expect(order[0]).toBe("noise_suppress_filter_v2");
+  expect(order[2]).toBe("limiter_filter");
+  await shot("noise-done");
+  await apply("turn off the noise removal on Host", "noise-off");
+  expect(await kinds("Host")).toEqual(["limiter_filter", "noise_gate_filter"]);
+  await undo();
+  expect(await kinds("Host")).toEqual(["limiter_filter", "noise_gate_filter", "noise_suppress_filter_v2"]);
+
+  await apply("Even out Guest, expander, bring up the whisper parts and flip the polarity on Guest", "guest");
+  expect(await kinds("Guest")).toEqual([
+    "compressor_filter",
+    "expander_filter",
+    "invert_polarity_filter",
+    "upward_compressor_filter",
+  ]);
+  await undo();
+  expect(await kinds("Guest")).toEqual([]);
+
+  await apply("Lower the Music when Host talks", "duck");
+  expect((await filters("Music"))[0]).toMatchObject({
+    filterKind: "compressor_filter",
+    filterSettings: { sidechain_source: "Host" },
+  });
+  await apply("boost Guest", "boost");
+  expect(await kinds("Guest")).toEqual(["gain_filter"]);
+  await undo();
+
+  await apply("Mute Music", "mute");
+  expect((await obs.call("GetInputMute", { inputName: "Music" })).inputMuted).toBe(true);
+  await undo();
+  expect((await obs.call("GetInputMute", { inputName: "Music" })).inputMuted).toBe(false);
+  await apply("Delay Guest by 120 ms", "delay");
+  expect((await obs.call("GetInputAudioSyncOffset", { inputName: "Guest" })).inputAudioSyncOffset).toBe(120);
+  await undo();
+  expect((await obs.call("GetInputAudioSyncOffset", { inputName: "Guest" })).inputAudioSyncOffset).toBe(0);
+  await apply("Put the Music to the left", "balance");
+  expect((await obs.call("GetInputAudioBalance", { inputName: "Music" })).inputAudioBalance).toBe(0);
+  await undo();
+  expect((await obs.call("GetInputAudioBalance", { inputName: "Music" })).inputAudioBalance).toBe(0.5);
+
+  // Someone's own filter is adjusted or switched off, never removed.
+  await obs.call("CreateSourceFilter", {
+    sourceName: "Guest",
+    filterName: "My NS",
+    filterKind: "noise_suppress_filter_v2",
+    filterSettings: { method: "speex", suppress_level: -7 },
+  });
+  // The screen notices by itself.
+  await expect(page.locator(".ans")).toContainText("Guest is now with different filters");
+  await say(page, "turn off the noise removal on Guest");
+  await expect(page.locator(".pan")).toContainText("You already have “My NS” here");
+  await b(page, "Apply in OBS").click();
+  await expect(page.locator(".ans")).toContainText("Done in OBS");
+  expect(await filters("Guest")).toMatchObject([
+    { filterName: "My NS", filterEnabled: false, filterSettings: { suppress_level: -7 } },
+  ]);
+});

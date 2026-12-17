@@ -30,17 +30,35 @@ export const configHash = (s: Omit<Snapshot, "configHash">) =>
     streamTrack: s.stream.configuredTrack,
     sources: [...s.sources]
       .sort(byId)
-      .map(({ id, inputKind, active, muted, volumeDb, monitor, tracks, tone, flags }) => ({
-        id,
-        inputKind,
-        active,
-        muted,
-        volumeDb: volumeDb === null ? null : Math.round(volumeDb * 100) / 100,
-        monitor,
-        tracks,
-        tone: tone ?? undefined,
-        flags: [...flags].sort(),
-      })),
+      .map(
+        ({
+          id,
+          inputKind,
+          active,
+          muted,
+          volumeDb,
+          monitor,
+          tracks,
+          tone,
+          effects,
+          balance,
+          sync,
+          flags,
+        }) => ({
+          id,
+          inputKind,
+          active,
+          muted,
+          volumeDb: volumeDb === null ? null : Math.round(volumeDb * 100) / 100,
+          monitor,
+          tracks,
+          tone: tone ?? undefined,
+          effects: effects?.length ? effects : undefined,
+          balance: balance != null && balance !== 0.5 ? balance : undefined,
+          sync: sync || undefined,
+          flags: [...flags].sort(),
+        }),
+      ),
   });
 
 /** Order-independent; confirmation and origin do not change what is being asked for. */

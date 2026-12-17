@@ -48,6 +48,26 @@ export const Tone = z.object({
   on: z.boolean(),
 });
 export type Tone = z.infer<typeof Tone>;
+/** OBS's audio filters that Cuegrade reads and changes. */
+export const FilterKind = z.enum([
+  "noise_suppress_filter",
+  "noise_suppress_filter_v2",
+  "noise_gate_filter",
+  "expander_filter",
+  "compressor_filter",
+  "limiter_filter",
+  "gain_filter",
+  "upward_compressor_filter",
+  "invert_polarity_filter",
+]);
+export type FilterKind = z.infer<typeof FilterKind>;
+export const FilterState = z.object({
+  on: z.boolean(),
+  settings: z.record(z.string().max(40), z.union([z.number(), z.string().max(200), z.boolean()])),
+});
+export type FilterState = z.infer<typeof FilterState>;
+export const SourceFilter = FilterState.extend({ name: z.string().max(200), kind: FilterKind });
+export type SourceFilter = z.infer<typeof SourceFilter>;
 /** OBS allows more, but a bigger boost than this mostly amplifies noise. */
 export const VOLUME_MAX_DB = 20;
 
@@ -71,6 +91,12 @@ export const AudioSource = z.object({
   tracks: Tracks,
   /** Cuegrade's own equalizer on this source. Null = none added; missing = not read. Filters the user made are only flagged. */
   tone: Tone.nullable().optional(),
+  /** Every filter of a known kind, the person's own included. Missing = not read. */
+  effects: z.array(SourceFilter).max(32).optional(),
+  /** 0 is hard left, 1 hard right. */
+  balance: z.number().nullable().optional(),
+  /** Milliseconds OBS holds this source back. */
+  sync: z.number().nullable().optional(),
   sceneMembership: z.array(z.string()),
   flags: z.array(z.string()),
 });
@@ -143,7 +169,7 @@ export const PatchOperation = z.discriminatedUnion("field", [
     field: z.literal("monitor"),
     sourceId: z.string(),
     before: MonitorMode,
-    after: z.enum(["off", "both"]),
+    after: z.enum(["off", "only", "both"]),
     reason: z.string(),
   }),
   z.object({
@@ -165,6 +191,29 @@ export const PatchOperation = z.discriminatedUnion("field", [
     sourceId: z.string(),
     before: Tone.nullable(),
     after: Tone.nullable(),
+    reason: z.string(),
+  }),
+  z.object({
+    field: z.literal("filter"),
+    sourceId: z.string(),
+    name: z.string().min(1).max(200),
+    kind: FilterKind,
+    before: FilterState.nullable(),
+    after: FilterState.nullable(),
+    reason: z.string(),
+  }),
+  z.object({
+    field: z.literal("balance"),
+    sourceId: z.string(),
+    before: z.number(),
+    after: z.number().min(0).max(1),
+    reason: z.string(),
+  }),
+  z.object({
+    field: z.literal("sync"),
+    sourceId: z.string(),
+    before: z.number(),
+    after: z.number().int().min(-950).max(20_000),
     reason: z.string(),
   }),
 ]);

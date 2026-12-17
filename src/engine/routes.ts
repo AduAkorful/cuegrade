@@ -139,10 +139,17 @@ export function applyOperations(snap: Snapshot, ops: PatchOperation[]): Snapshot
         if (op.field === "muted") next.muted = op.after;
         else if (op.field === "monitor") next.monitor = op.after;
         else if (op.field === "volume") next.volumeDb = op.after;
-        else if (op.field === "tone") {
-          next.tone = op.after;
+        else if (op.field === "balance") next.balance = op.after;
+        else if (op.field === "sync") next.sync = op.after;
+        else if (op.field === "tone" || op.field === "filter") {
+          if (op.field === "tone") next.tone = op.after;
+          else {
+            const rest = (next.effects ?? []).filter((f) => f.name !== op.name);
+            next.effects = op.after ? [...rest, { name: op.name, kind: op.kind, ...op.after }] : rest;
+          }
           if (op.after?.on) next.flags = [...new Set([...next.flags, "filtered"])];
-          else if (op.before?.on) next.flags = next.flags.filter((f) => f !== "filtered");
+          else if (op.before?.on && !next.tone?.on && !next.effects?.some((f) => f.on))
+            next.flags = next.flags.filter((f) => f !== "filtered");
         } else next.tracks = { ...op.after };
       }
     return next;

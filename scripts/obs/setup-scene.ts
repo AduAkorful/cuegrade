@@ -40,6 +40,10 @@ export async function setupScene(obs: OBSWebSocket) {
           hw_decode: false,
         },
       });
+    for (const f of (await obs.call("GetSourceFilterList", { sourceName: name })).filters)
+      await obs.call("RemoveSourceFilter", { sourceName: name, filterName: String(f.filterName) });
+    await obs.call("SetInputAudioBalance", { inputName: name, inputAudioBalance: 0.5 });
+    await obs.call("SetInputAudioSyncOffset", { inputName: name, inputAudioSyncOffset: 0 });
     await obs.call("SetInputMute", { inputName: name, inputMuted: false });
     await obs.call("SetInputVolume", { inputName: name, inputVolumeDb: 0 });
     await obs.call("SetInputAudioMonitorType", { inputName: name, monitorType: cfg.monitor });
