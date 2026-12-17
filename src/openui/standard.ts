@@ -192,19 +192,29 @@ export function answerByRules(request: string, s: Scene): Answer {
   // Settings OBS keeps on the source itself.
   const ms = /(-?\d+)\s*(ms\b|millisec)/.exec(t),
     side = /\b(?:to|on) the (left|right)\b|\b(cent(?:re|er))\b/.exec(t),
-    mute = /\b(un)?mute\b/.exec(t);
-  if (ids[0] && (ms || side || mute)) {
-    const controls: Control[] = ids.map((id): Control =>
-      mute
-        ? ["Setting", id, "mute", mute[1] ? 0 : 1]
-        : ms
-          ? ["Setting", id, "delay", Number(ms[1])]
-          : ["Setting", id, "balance", side![1] === "left" ? -100 : side![1] === "right" ? 100 : 0],
+    mute = /\b(un)?mute\b/.exec(t),
+    to = /\b(?:volume|level|fader)\b.*?\b(?:to|at)\s+(-?\d+(?:\.\d+)?)\s*db\b/.exec(t);
+  // "Everything" and "except" widen or flip the named sources, so they are never guessed from the names alone.
+  const except = /\b(?:except|other than|apart from|besides|but not|but)\b/.test(t),
+    every = /\b(?:everything|every source|all (?:the |of the )?(?:sources|sounds|audio|inputs))\b/.test(t),
+    targets =
+      mute && (except || every) ? src.filter((x) => !except || !ids.includes(x.id)).map((x) => x.id) : ids;
+  if (mute && (except || every) && (!targets.length || (except && !ids.length)))
+    return { reply: "Tell me which sources, by name, and I’ll show what would be muted." };
+  if (targets[0] && (ms || side || mute || to)) {
+    const controls: Control[] = targets.map((id): Control =>
+      to
+        ? ["Setting", id, "volume", Number(to[1])]
+        : mute
+          ? ["Setting", id, "mute", mute[1] ? 0 : 1]
+          : ms
+            ? ["Setting", id, "delay", Number(ms[1])]
+            : ["Setting", id, "balance", side![1] === "left" ? -100 : side![1] === "right" ? 100 : 0],
     );
     return {
       panel: {
-        title: mute ? "Mute in OBS" : ms ? "Delay in OBS" : "Left and right",
-        ...(ids.length === 1 ? { about: ids[0] } : {}),
+        title: to ? "Volume in OBS" : mute ? "Mute in OBS" : ms ? "Delay in OBS" : "Left and right",
+        ...(targets.length === 1 ? { about: targets[0] } : {}),
         controls,
       },
     };

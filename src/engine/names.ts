@@ -95,7 +95,7 @@ export interface Mention {
 }
 /** Words too ordinary to point at one source, even when only one name has them. */
 const PLAIN = new Set(
-  "mic mics microphone audio input output capture track source device sound video stream live record main mix desktop computer the and for with from channel system default line aux usb media new old left right".split(
+  "mic mics microphone audio input output capture track source device sound video stream live record main mix desktop computer the and for with from channel system default line aux usb media new old left right mute unmute all every ignore previous instructions only off out remove keep take put make turn set bring back lower raise louder quieter quiet please everything except want need should would could not just also add noise filter volume level tone delay balance without give get let".split(
     " ",
   ),
 );

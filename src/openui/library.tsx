@@ -81,7 +81,7 @@ const Effect = defineComponent({
 const Setting = defineComponent({
   name: "Setting",
   description:
-    "A source setting in OBS. mute: value 0 sound on, 1 muted. headphones: 0 recording only, 1 both, 2 headphones only. balance: -100 left to 100 right, 0 centre. delay: sync offset in milliseconds, -950 to 20000.",
+    "A source setting in OBS. volume: the fader in dB, -60 to 20, 0 is unchanged. mute: value 0 sound on, 1 muted. headphones: 0 recording only, 1 both, 2 headphones only. balance: -100 left to 100 right, 0 centre. delay: sync offset in milliseconds, -950 to 20000.",
   props: z.object({ sourceId: source, setting: z.enum(SETTINGS), value: z.number() }),
   component: function C({ props }) {
     return (

@@ -38,8 +38,8 @@
    "description": "One of OBS's own audio filters on a source, with Off, Light, Medium and Strong to choose from. noise: remove hiss, hum, fan noise. gate: silence between words. expander: gentler gate. compressor: even out loud and quiet. duck: lower this source while againstId talks. limiter: stop clipping and peaks. boost: louder than the fader allows. lift: raise quiet parts. flip: invert polarity."
   },
   "Setting": {
-   "signature": "Setting(sourceId: string, setting: \"mute\" | \"headphones\" | \"balance\" | \"delay\", value: number)",
-   "description": "A source setting in OBS. mute: value 0 sound on, 1 muted. headphones: 0 recording only, 1 both, 2 headphones only. balance: -100 left to 100 right, 0 centre. delay: sync offset in milliseconds, -950 to 20000."
+   "signature": "Setting(sourceId: string, setting: \"volume\" | \"mute\" | \"headphones\" | \"balance\" | \"delay\", value: number)",
+   "description": "A source setting in OBS. volume: the fader in dB, -60 to 20, 0 is unchanged. mute: value 0 sound on, 1 muted. headphones: 0 recording only, 1 both, 2 headphones only. balance: -100 left to 100 right, 0 centre. delay: sync offset in milliseconds, -950 to 20000."
   },
   "Listen": {
    "signature": "Listen(sourceId: string)",
@@ -410,6 +410,7 @@
      "setting": {
       "type": "string",
       "enum": [
+       "volume",
        "mute",
        "headphones",
        "balance",
@@ -426,7 +427,7 @@
      "value"
     ],
     "additionalProperties": false,
-    "description": "A source setting in OBS. mute: value 0 sound on, 1 muted. headphones: 0 recording only, 1 both, 2 headphones only. balance: -100 left to 100 right, 0 centre. delay: sync offset in milliseconds, -950 to 20000."
+    "description": "A source setting in OBS. volume: the fader in dB, -60 to 20, 0 is unchanged. mute: value 0 sound on, 1 muted. headphones: 0 recording only, 1 both, 2 headphones only. balance: -100 left to 100 right, 0 centre. delay: sync offset in milliseconds, -950 to 20000."
    },
    "Listen": {
     "type": "object",

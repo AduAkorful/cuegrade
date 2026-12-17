@@ -440,6 +440,7 @@ export function Effect({
   );
 }
 const SETTING_TITLE: Record<SettingId, string> = {
+  volume: "Volume",
   mute: "Mute",
   headphones: "Your headphones",
   balance: "Left and right",
@@ -504,6 +505,8 @@ export function Setting({
           disabled={off}
           onChange={set}
         />
+      ) : setting === "volume" ? (
+        <Slider label="Volume (dB)" value={n} min={-60} max={20} disabled={off} onChange={set} />
       ) : setting === "balance" ? (
         <Slider label="Left to right" value={n} min={-100} max={100} disabled={off} onChange={set} />
       ) : (

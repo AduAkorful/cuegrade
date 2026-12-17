@@ -2,7 +2,14 @@
  * OBS's own audio filters and source settings, described once: what each is for, the numbers behind "light" to "strong",
  * and the exact operations that turn a choice on screen into a change in OBS.
  */
-import type { AudioSource, FilterKind, FilterState, PatchOperation, SourceFilter } from "@/domain/schemas";
+import {
+  VOLUME_MAX_DB,
+  type AudioSource,
+  type FilterKind,
+  type FilterState,
+  type PatchOperation,
+  type SourceFilter,
+} from "@/domain/schemas";
 
 export const EFFECTS = [
   "noise",
@@ -18,7 +25,7 @@ export const EFFECTS = [
 export type EffectId = (typeof EFFECTS)[number];
 export const STRENGTHS = ["off", "light", "medium", "strong"] as const;
 export type Strength = (typeof STRENGTHS)[number];
-export const SETTINGS = ["mute", "headphones", "balance", "delay"] as const;
+export const SETTINGS = ["volume", "mute", "headphones", "balance", "delay"] as const;
 export type SettingId = (typeof SETTINGS)[number];
 
 type Values = FilterState["settings"];
@@ -226,6 +233,7 @@ const same = (a: FilterState | null, b: FilterState | null) =>
 const MONITORS = ["off", "both", "only"] as const;
 /** Where a setting stands now, in the numbers the controls use. Null = OBS didn't say. */
 export function settingOf(s: AudioSource, id: SettingId): number | null {
+  if (id === "volume") return s.volumeDb === null ? null : Math.round(s.volumeDb);
   if (id === "mute") return s.muted === null ? null : s.muted ? 1 : 0;
   if (id === "headphones") return s.monitor === "unknown" ? null : MONITORS.indexOf(s.monitor);
   if (id === "balance") return s.balance == null ? null : Math.round((s.balance - 0.5) * 200);
@@ -237,6 +245,12 @@ export function settingOp(s: AudioSource, c: SettingChoice): PatchOperation | nu
   if (now === null) return null;
   const at = { sourceId: s.id },
     name = s.name;
+  if (c.setting === "volume") {
+    const value = clamp(c.value, -60, VOLUME_MAX_DB);
+    return value === now || s.volumeDb === null
+      ? null
+      : { ...at, field: "volume", before: s.volumeDb, after: value, reason: `set ${name}'s volume` };
+  }
   if (c.setting === "mute") {
     const after = c.value >= 1;
     return after === s.muted
