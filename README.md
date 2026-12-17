@@ -83,6 +83,7 @@ Tested against a real OBS Studio 32.1.0 (a disposable copy with its own profile)
 - The level bars are checked against OBS's own meter while real sound plays: a 20 dB cut reads as 20 dB on OBS's meter and shrinks the bars, and a muted source goes flat.
 
 Not tested, so don't assume it:
+
 - Windows and macOS. Everything above ran on Linux.
 
 ## Privacy and safety
@@ -121,6 +122,5 @@ Then, in another terminal:
 ```bash
 pnpm obs:setup && pnpm build && pnpm test:live
 ```
-
 
 Code is under the [MIT licence](LICENSE).

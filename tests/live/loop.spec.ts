@@ -106,8 +106,6 @@ test("real OBS: prove it broken, fix it, prove it fixed, then undo", async ({ pa
   await shot("2-asked");
   // The exact change is on the button, and only that change is written.
   await b(page, "Put Guest back").click();
-  await shot("3-route");
-  await b(page, "Yes, and record them").click();
   await expect(page.locator(".ans")).toContainText("Monitor Only to Monitor and Output");
   expect(await guest()).toEqual({
     tracks: "1,3",
@@ -151,8 +149,7 @@ test("a recording of the broken setup fails, and the app says who is missing", a
   await say(page, "Record host and guest but not talkback");
   await b(page, "Take it off").click();
   await expect(page.locator(".ans")).toContainText("Unticks track 1 for Talkback");
-  await b(page, "Put Guest back").click();
-  await b(page, "No, just record them").click();
+  await b(page, "and take Guest out of my headphones").click();
   await h1(page, /Now hear it for real/);
   // Broken behind the app's back while it records: the settings look right, the recording doesn't.
   await b(page, /record a check/i).click();
@@ -211,13 +208,11 @@ test("stopping ends only Cuegrade's recording, and a setup changed underneath bl
   await say(page, "Record host and guest");
   await b(page, /Put Guest back/).waitFor();
   // Changed in OBS a moment before the click, so the page hasn't seen it yet.
-  await b(page, "Put Guest back").click();
   await obs.call("SetInputVolume", { inputName: "Music", inputVolumeDb: -6 });
-  await b(page, "Yes, and record them").click();
+  await b(page, "Put Guest back").click();
   await expect(page.locator(".ans")).toContainText(/changed in OBS/i);
   expect(await guest()).toEqual(BROKEN);
   await b(page, "Put Guest back").click();
-  await b(page, "Yes, and record them").click();
   await expect.poll(async () => (await guest()).monitorType).toBe("OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT");
   await b(page, /record a check/i).click();
   await dlg(page).getByRole("button", { name: "Record now" }).click();
@@ -301,7 +296,6 @@ test("real OBS: a label hears the source, changes the words, and renames nothing
   // Writes still reach the right source, and the page doesn't mistake a label for a change in OBS.
   await say(page, "Record host, guest and music but not talkback");
   await b(page, "Put Dave back").click();
-  await b(page, "Yes, and record them").click();
   await expect(page.locator(".ans")).toContainText("Switches Dave from Monitor Only to Monitor and Output");
   expect((await guest()).monitorType).toBe("OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT");
   await b(page, "Take it off").click();

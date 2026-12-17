@@ -38,7 +38,7 @@ test("a generated panel is drawn with working controls, and only settings are se
   await title(page, "Mocked guest view");
   expect(seen).toHaveLength(1);
   expect(JSON.stringify(seen)).not.toMatch(/obsUuid|\/home\/|password/i);
-  await btn(page, "Yes, and record them").click();
+  await page.locator(".pan").getByRole("button", { name: "Put Guest back" }).click();
   await title(page, "Someone’s listening in.");
   await btn(page, "Details").click();
   await expect(dlg(page)).toContainText("Written by mock-model");
@@ -80,7 +80,7 @@ test("a provider outage falls back to rules, and says so", async ({ page }) => {
   }));
   await interview(page);
   await say(page, "remove the hiss");
-  await expect(answer(page)).toContainText("Simple rules matched your words instead.");
+  await expect(page.locator(".bar")).toContainText("Simple rules matched your words instead.");
 });
 test("your own setup asks before anything is sent, and names become stand-ins", async ({ page }) => {
   const seen = await mock(page, () => ({ text: 'root = Stage([], null, "Done.")' }));

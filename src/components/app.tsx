@@ -7,6 +7,7 @@ import { player, usePlayer } from "@/state/player";
 import { SAMPLES, sampleOf } from "@/state/sample";
 import { headline, type Block, type View, fixable } from "@/state/view";
 import { Dialogs } from "./dialogs";
+import { Headline } from "./motion";
 import { Picture } from "./picture";
 import { Talk } from "./talk";
 import { Icon, cx } from "./ui";
@@ -423,9 +424,11 @@ export function App() {
               </>
             )}
           </nav>
-          <h1 ref={top} tabIndex={-1} aria-live="polite">
-            {title}
-          </h1>
+          <Headline
+            top={top}
+            text={title}
+            asked={s.gen.status === "working" && !open && !running ? s.gen.request : null}
+          />
           <div className="want">
             {open ? <span>Say it in your own words, or open a sample and fix it.</span> : <Wish v={v!} />}
           </div>

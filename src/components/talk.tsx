@@ -62,7 +62,7 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
   };
   return (
     <div
-      className="talk"
+      className={cx("talk", busy && "busy")}
       ref={root}
       onFocus={() => setFocus(true)}
       onBlur={(e) => {
@@ -100,7 +100,7 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
               Close
             </button>
           </div>
-        ) : r ? (
+        ) : r && !(s.panel && r.tone !== "bad") ? (
           <div className={cx("ans", r.tone)}>
             <p role={r.tone === "bad" ? "alert" : undefined}>
               {r.text}

@@ -123,6 +123,22 @@ test("pressing Apply twice writes once", async ({ page }) => {
   expect(changes).toBe(1);
 });
 
+test("a mute the person asked for is not called a mistake, and undoing it puts the sentence back", async ({
+  page,
+}) => {
+  await ready(page);
+  const wish = page.locator(".want");
+  await expect(wish).not.toContainText(/without .*Music/);
+  await say(page, "mute the music");
+  await b(page, "Apply in OBS").click();
+  await expect.poll(() => muted("Music")).toBe(true);
+  await expect(wish).toContainText(/without .*Music/);
+  await expect(b(page, "Put Music back")).toHaveCount(0);
+  await page.locator(".ans").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => muted("Music")).toBe(false);
+  await expect(wish).not.toContainText(/without .*Music/);
+});
+
 test("nothing is changed while OBS is recording", async ({ page }) => {
   await ready(page);
   await say(page, "mute the music");

@@ -575,6 +575,14 @@ h1:focus-visible {
 .ops {
   font-size: 16px;
 }
+.pan > .ops {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  font-size: clamp(18px, 1.5vw, 23px);
+  line-height: 1.25;
+  font-weight: 650;
+}
 .dark .ops {
   color: var(--low);
 }
@@ -1697,13 +1705,537 @@ pre {
 .ms input {
   width: 9ch;
 }
-/* The words say what will change; the choices behind them open on Adjust. */
-.pan:not(:has([aria-expanded="true"])) .fx {
-  display: none;
-}
 /* With many narrow blocks the button says enough; the sentence above it would push it off the screen. */
 @media (min-width: 761px) {
   .pic.many .v:not(.open-panel) .act p:has(~ .pick, ~ button) {
+    display: none;
+  }
+}
+
+/* A change shown on the blocks it belongs to. The blocks and their moving bars stay where they were. */
+.board {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.open-panel .pan {
+  max-width: 1040px;
+}
+.open-panel .over,
+.mine .over {
+  padding-bottom: 40px;
+}
+@media (min-width: 1000px) {
+  .open-panel .pan > [aria-busy] > div:has(> .pick + .pick) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .open-panel .pan > [aria-busy] > div:has(> .pick + .pick) > :not(.pick) {
+    grid-column: 1 / -1;
+  }
+}
+.planning .v:not(.mine) {
+  opacity: 0.5;
+}
+.planning .v {
+  transition:
+    flex-grow 0.7s var(--ease),
+    opacity 0.3s;
+}
+.planning .mine .cell {
+  box-shadow: inset 0 0 0 4px var(--c);
+}
+.planning .over {
+  overflow-y: auto;
+}
+.mine .act {
+  width: 100%;
+  max-width: none;
+  padding-top: 18px;
+}
+.plan {
+  container-type: inline-size;
+  max-width: none;
+}
+.plan > .ops {
+  width: 100%;
+  gap: 18px;
+  color: #fff;
+}
+.plan .ops li {
+  display: grid;
+  gap: 6px;
+}
+.plan .ops strong,
+.plan > p {
+  font-size: clamp(22px, 8.6cqi, 40px);
+  line-height: 1.04;
+  font-weight: 780;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+/* Several changes on one block share the room. */
+.plan .ops:has(li:nth-child(2)) strong {
+  font-size: clamp(20px, 6.4cqi, 30px);
+}
+.plan .ops:has(li:nth-child(4)) {
+  gap: 10px;
+}
+.plan .ops:has(li:nth-child(4)) strong {
+  font-size: 20px;
+}
+.plan .ops small {
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 500;
+  color: #c3cad5;
+}
+.slot {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(266px, 100%), 1fr));
+  gap: 22px 28px;
+}
+.slot[hidden] {
+  display: none;
+}
+.pan.plan .fx {
+  display: grid;
+  gap: 10px;
+}
+.plan .fx h3 {
+  font-size: 22px;
+}
+.slot .seg {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.slot .seg span {
+  padding-inline: 12px;
+  font-size: 15px;
+}
+.plan .fx h3 em,
+.plan .fx h3 ~ p:not(.now) {
+  display: none;
+}
+.bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 16px 40px;
+  padding: 18px 28px 6px;
+}
+.bar .say {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.bar .say p {
+  font-size: clamp(17px, 1.4vw, 20px);
+  line-height: 1.35;
+  font-weight: 600;
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+.bar .say small {
+  font-size: 15px;
+  color: var(--low);
+}
+.bar .bs {
+  flex: none;
+  align-items: center;
+  gap: 26px;
+}
+.bar .link {
+  min-height: 44px;
+  font-size: 17px;
+  color: #fff;
+}
+.bar .b {
+  min-height: 60px;
+  padding-inline: 34px;
+  font-size: 20px;
+}
+/* A panel about several blocks sits below them instead of over them. */
+@media (min-width: 761px) and (min-height: 700px) {
+  .pic.under {
+    align-items: flex-start;
+  }
+  .pic.under .v {
+    height: 30%;
+  }
+  .pic.under .sheet {
+    top: 30%;
+    padding-block: 22px;
+  }
+  .pic.under .act,
+  .pic.under .who {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .planning .v:not(.mine) {
+    flex: 0 0 78px !important;
+  }
+  /* The block that holds something grows to fit it, and the page scrolls. */
+  .planning .v.mine,
+  .v.open-panel {
+    flex: 1 0 auto !important;
+    flex-direction: column;
+  }
+  .mine > .cell,
+  .open-panel > .cell {
+    position: absolute;
+    inset: 0;
+  }
+  .mine > .over,
+  .open-panel > .over {
+    position: relative;
+    inset: auto;
+    flex: 1;
+    padding-bottom: 32px;
+  }
+  .asking .pic {
+    min-height: 0;
+  }
+  .asking .want {
+    display: none;
+  }
+  .asking .slim {
+    flex: 0 0 52px !important;
+  }
+  .asking .slim .over {
+    padding-block: 12px;
+  }
+  .plan > p {
+    display: block;
+  }
+  .stage:has(.bar) ~ .foot {
+    display: none;
+  }
+  .bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: var(--room);
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px 16px;
+  }
+  .bar .bs {
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .bar .b {
+    min-height: 52px;
+    padding-inline: 24px;
+    font-size: 18px;
+  }
+}
+@media (max-height: 820px) and (min-width: 761px) {
+  .open-panel .eq {
+    height: 44px;
+  }
+  .open-panel input[type="range"] {
+    height: 34px;
+  }
+  .open-panel .pan p {
+    font-size: 18px;
+  }
+  .slot {
+    row-gap: 14px;
+  }
+}
+/* A choice that comes with the track rows sits in the bar, side by side. */
+.bar .say [aria-busy] > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  align-items: start;
+}
+.bar .say [aria-busy] > div:empty {
+  display: none;
+}
+.bar .say [aria-busy] p {
+  flex-basis: 100%;
+  max-width: none;
+}
+.bar .pick .b {
+  min-height: 52px;
+  font-size: 17px;
+  padding-inline: 20px;
+}
+.bar .ops {
+  list-style: none;
+  font-size: 15px;
+  color: var(--low);
+}
+.fx.wide {
+  gap: 16px;
+}
+.open-panel .fx.wide p {
+  font-size: clamp(18px, 1.6vw, 23px);
+  font-weight: 600;
+}
+/* Names stay readable above a panel that needs the lower part of the screen. */
+.pic.under .st {
+  display: none;
+}
+/* Two sets of dials side by side get shorter curves, so every slider stays on screen. */
+@media (min-width: 761px) {
+  .planning .fx.wide {
+    gap: 10px;
+  }
+  .planning .fx.wide .eq {
+    height: 52px;
+  }
+  .planning .fx.wide input[type="range"] {
+    height: 36px;
+  }
+}
+@media (min-width: 761px) and (max-height: 820px) {
+  .planning .fx.wide p {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  /* Rows keep a usable height under a long answer, and the page scrolls. */
+  .stage:has(.bar) .pic.tracks .v {
+    flex-shrink: 0;
+    min-height: 92px;
+  }
+}
+.alt {
+  justify-self: start;
+  min-height: 44px;
+  text-align: left;
+  font-size: 15px;
+}
+.pic.many .act .alt {
+  display: none;
+}
+@media (max-width: 760px) {
+  /* In a long list, what is about to change comes first. */
+  .pic.many.planning .mine {
+    order: -1;
+  }
+}
+
+/* Motion. Each movement marks a real moment: asked, thinking, answered, applied. The reduced-motion rule above turns all of it off. */
+.board {
+  position: relative;
+}
+.fxc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+.nm {
+  transform-origin: left bottom;
+}
+.head h1 > span {
+  display: inline-block;
+  transform-origin: left top;
+  animation: word 0.4s var(--ease) calc(var(--i) * 28ms) backwards;
+}
+.head h1.asked {
+  font-size: clamp(24px, calc(150vw / var(--n)), 5.2vw);
+  color: transparent;
+  background: linear-gradient(90deg, #fff 35%, #6f8bff 46%, #ff7a4d 52%, #35d6a4 58%, #fff 68%) 0 0 / 300%
+    100%;
+  background-clip: text;
+  /* Above the blocks while it flies, and plain white until it lands: the gradient only paints inside the heading. */
+  position: relative;
+  z-index: 8;
+  animation:
+    shine 2.2s linear 0.8s infinite,
+    ink 0.95s;
+}
+.head h1.asked > span {
+  animation: none;
+}
+@keyframes word {
+  from {
+    translate: 0 0.7em;
+    rotate: 5deg;
+    opacity: 0;
+  }
+}
+@keyframes ink {
+  from,
+  75% {
+    color: #fff;
+  }
+}
+@keyframes shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+.v {
+  animation: rise 0.7s var(--ease) calc(var(--i) * 70ms) backwards;
+}
+@keyframes rise {
+  from {
+    translate: 0 100%;
+  }
+}
+/* A light passes over every block while the request is being worked out. */
+.thinking .cell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+      100deg,
+      transparent 30%,
+      color-mix(in srgb, var(--c) 55%, #fff) 50%,
+      transparent 70%
+    )
+    0 0 / 300% 100% no-repeat;
+  mix-blend-mode: screen;
+  opacity: 0.75;
+  animation: beam 1.5s cubic-bezier(0.45, 0, 0.55, 1) calc(var(--i) * 130ms) infinite backwards;
+}
+@keyframes beam {
+  from {
+    background-position: 100% 0;
+  }
+  55%,
+  to {
+    background-position: 0% 0;
+  }
+}
+.thinking .nm {
+  animation: hop 1.5s cubic-bezier(0.45, 0, 0.55, 1) calc(var(--i) * 130ms) infinite;
+}
+@keyframes hop {
+  0%,
+  55%,
+  100% {
+    translate: 0 0;
+  }
+  25% {
+    translate: 0 -9px;
+  }
+}
+.talk.busy form {
+  animation: wait 1.5s ease-in-out infinite;
+}
+@keyframes wait {
+  50% {
+    box-shadow:
+      inset 0 0 0 2px #fff,
+      0 0 34px #4d6bff88;
+  }
+}
+/* The answer lands on its block, line by line. */
+.planning .mine .cell {
+  animation: plugged 0.7s var(--ease);
+}
+@keyframes plugged {
+  from {
+    box-shadow: inset 0 0 0 40px var(--c);
+  }
+}
+.plan > .ops li {
+  animation: land 0.55s var(--ease) calc(0.18s + var(--i) * 60ms) backwards;
+}
+.plan > .ops li:nth-child(2) {
+  animation-delay: calc(0.28s + var(--i) * 60ms);
+}
+.plan > .ops li:nth-child(n + 3) {
+  animation-delay: calc(0.38s + var(--i) * 60ms);
+}
+@keyframes land {
+  from {
+    translate: 0 46px;
+    scale: 1 1.5;
+    opacity: 0;
+  }
+}
+.bar {
+  animation: land 0.45s var(--ease);
+}
+.b {
+  transition: scale 0.18s var(--ease);
+}
+.b:active {
+  scale: 0.95;
+}
+/* Applied: the block fills with its colour, says what changed, and opens again. Hidden unless it is moving. */
+.flood {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  visibility: hidden;
+  pointer-events: none;
+  background: var(--c);
+  color: #fff;
+  display: grid;
+  align-content: center;
+  gap: 0.35em;
+  padding: 24px;
+  container-type: inline-size;
+  animation: flood 1.25s calc(var(--i) * 60ms) both;
+}
+.flood b {
+  font-size: clamp(20px, 15cqi, 84px);
+  line-height: 0.95;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  animation: stamp 0.5s var(--ease) calc(0.2s + var(--i) * 60ms) backwards;
+}
+.flood b:nth-last-child(n + 2),
+.flood b:nth-last-child(n + 2) ~ b {
+  font-size: clamp(16px, 9cqi, 46px);
+}
+@keyframes flood {
+  from {
+    visibility: visible;
+    clip-path: inset(100% 0 0 0);
+    animation-timing-function: cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+  28%,
+  68% {
+    visibility: visible;
+    clip-path: inset(0);
+    animation-timing-function: cubic-bezier(0.7, 0, 0.3, 1);
+  }
+  99% {
+    visibility: visible;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    visibility: hidden;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+@keyframes stamp {
+  from {
+    scale: 1.7;
+    opacity: 0;
+  }
+}
+@media (max-width: 760px) {
+  .flood b {
+    font-size: clamp(20px, 10cqi, 44px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .head h1.asked {
+    color: inherit;
+    background: none;
+  }
+  .thinking .cell::after {
     display: none;
   }
 }

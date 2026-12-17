@@ -27,7 +27,7 @@ const KINDS: Kind[] = [
   },
   {
     key: "music",
-    name: /\b(music|spotify|song|jingles?|soundtrack|bgm|guitar|bass|keys|keyboard|piano|organ|drums?|synth|choir|band|backing|instrument)\b/i,
+    name: /\b(music|spotify|song|jingles?|soundtrack|bgm|guitar|bass|keys|keyboard|piano|organ|drums?|synth|choir|band|backing|instrument|decks?|turntables?)\b/i,
     words: /\b(music|songs?|soundtrack)\b/gi,
     hue: 2,
   },
@@ -55,7 +55,10 @@ const NUMBERED = /^(mic\/aux|mic|microphone|desktop audio|audio (input|output) c
 export const clearKind = (s: AudioSource) =>
   s.obsName === undefined && NUMBERED.test(s.name.trim()) ? null : kindOf({ ...s, inputKind: "", flags: [] });
 /** Worth asking about: nobody has said what it is, and its name doesn't either. */
-export const unclear = (s: AudioSource) => s.obsName === undefined && !clearKind(s);
+export const unclear = (s: AudioSource) =>
+  s.obsName === undefined &&
+  !clearKind(s) &&
+  !/\b(crowd|audience|congregation|applause|ambien\w*)\b/i.test(s.name);
 /** Block colour and the lighter tint its waveform uses. */
 export const HUES = [
   ["#2b4bf2", "#c6d1ff"],

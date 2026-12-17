@@ -13,7 +13,7 @@ test("interview: find the missing guest, fix, check, compare, save and export", 
   await expect(status(page, "Guest")).toHaveText("Not on the recording");
   await expect(status(page, "Talkback")).toHaveText("On the recording");
   await expect(btn(page, "Save this check")).toHaveCount(0);
-  await prove(page, "Yes, and record them");
+  await prove(page, "kept");
   for (const n of ["Host", "Guest", "Music"]) await expect(status(page, n)).toHaveText("✓ Heard");
   await expect(status(page, "Talkback")).toHaveText("✓ Silent");
   // Before and after are two real files, switched at the same moment.
@@ -46,11 +46,11 @@ test("interview: find the missing guest, fix, check, compare, save and export", 
 });
 test("headphones off is also covered by a real capture", async ({ page }) => {
   await interview(page);
-  await prove(page, "No, just record them");
+  await prove(page, "dropped");
 });
 test("a change can be undone, and the old result never counts for new settings", async ({ page }) => {
   await interview(page);
-  await prove(page, "Yes, and record them");
+  await prove(page, "kept");
   await page.locator(".want").getByRole("button", { name: "Talkback" }).click();
   await expect(btn(page, "Save this check")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("That’s everyone you asked for.");
@@ -113,15 +113,7 @@ test("import a real OBS export, explain the fix, and never offer to write", asyn
   await expect(page.getByText("Imported setup.")).toBeVisible();
   await say(page, "Record host and guest but not talkback");
   await expect(page.locator(".pic")).toContainText("To fix it in OBS:");
-  await btn(page, "How to put Guest back").click();
-  await expect(page.locator(".pan")).toContainText("To keep them, in OBS:");
-  for (const n of [
-    "Take it off",
-    "Put Guest back",
-    "Yes, and record them",
-    "No, just record them",
-    "Record a check",
-  ])
+  for (const n of ["Take it off", "Put Guest back", "and take Guest out of my headphones", "Record a check"])
     await expect(page.getByRole("button", { name: n, exact: true })).toHaveCount(0);
 });
 test("a bad import explains itself", async ({ page }) => {
@@ -153,9 +145,7 @@ test("keyboard alone can fix, check and close", async ({ page }) => {
   await interview(page);
   await btn(page, "Put Guest back").focus();
   await page.keyboard.press("Enter");
-  await expect(btn(page, "Yes, and record them")).toBeFocused();
-  await page.keyboard.press("Escape");
-  await title(page, "Someone’s missing.");
+  await title(page, "Someone’s listening in.");
   await btn(page, "Details").focus();
   await page.keyboard.press("Enter");
   await expect(dlg(page)).toBeVisible();
@@ -185,10 +175,10 @@ for (const [w, h] of [
     await look("about");
     await interview(page);
     await look("missing");
-    await btn(page, "Put Guest back").click();
+    await say(page, "why is my guest missing");
     await look("route");
     await page.keyboard.press("Escape");
-    await prove(page, "Yes, and record them");
+    await prove(page, "kept");
     await look("proven");
     await page
       .locator(".want")
@@ -226,9 +216,7 @@ test("who is this: name a vague source, use it everywhere, and go back", async (
   await expect(page.getByText("Who is this?")).toHaveCount(0);
   await say(page, "record my guest but not talkback");
   // The steps name what the person will see in OBS.
-  await btn(page, "How to put Guest back").click();
-  await expect(page.locator(".pan")).toContainText("Audio Input Capture 2");
-  await page.keyboard.press("Escape");
+  await expect(page.locator(".pic")).toContainText("Audio Input Capture 2");
 
   await btn(page, /Rename Guest/).click();
   await page.getByLabel("Or type a name").fill("Dave");

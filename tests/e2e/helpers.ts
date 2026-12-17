@@ -28,9 +28,8 @@ export const stream = async (p: Page) => {
   await title(p, "Your game is silent.");
 };
 /** Fixes both faults of the interview sample and plays its captured check to the end. */
-export async function prove(p: Page, headphones: "Yes, and record them" | "No, just record them") {
-  await btn(p, "Put Guest back").click();
-  await btn(p, headphones).click();
+export async function prove(p: Page, headphones: "kept" | "dropped") {
+  await btn(p, headphones === "kept" ? "Put Guest back" : "and take Guest out of my headphones").click();
   await title(p, "Someone’s listening in.");
   await btn(p, "Take it off").click();
   await title(p, "Set. Now hear it for real.");

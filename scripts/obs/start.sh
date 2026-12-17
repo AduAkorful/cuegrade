@@ -56,5 +56,7 @@ FPSCommon=30
 [Audio]
 SampleRate=48000
 ChannelSetup=Stereo
+MonitoringDeviceId=${OBS_SOUND:-default}
+MonitoringDeviceName=${OBS_SOUND:-Default}
 J
 exec scripts/obs/enter.sh bash -c 'Xvfb :77 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 & sleep 1.5; export DISPLAY=:77; exec obs --multi --disable-updater --disable-missing-files-check --disable-shutdown-check --minimize-to-tray --profile "Cuegrade Test"'

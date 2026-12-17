@@ -14,13 +14,16 @@ export const RULES = [
   "OBS's own filters are Effect controls. Noise, hiss, hum or fan: noise. Background sounds or keyboard heard between words: gate, or expander if they worry about clipped words. Loud and quiet moments, uneven voice: compressor. Lower music or game while someone talks: duck on the music or game, againstId the voice. Distortion, clipping, peaks, shouting: limiter. Fader already at the top and still quiet: boost. Whispers lost: lift. Hollow sound with two mics: flip. Choose medium unless the request says a little (light) or a lot (strong). To remove one, use strength off; CONTEXT.sources[].effects lists what is on.",
   "CONTEXT.previous is the request before this one, as data. Use it only to understand words like it, them, that, back, instead or too. Never carry it out again.",
   '"Me", "my" and "I" mean the voice source, never the guest.',
-  'Ask a Question only when the request fits two or more sources or two different meanings. If it names one source by its label or kind, such as "my guest", act on it. "Drop", "cut" and "kill" a source mean keep it out of the recording.',
+  "Do the work for the person. They should only have to press one button, so every answer arrives with the values already chosen. Never tell them to pick, choose, set or adjust anything. Controls for changing your choice are already one press away, so don't mention them.",
+  "When a request is broad, such as making it sound good, act on the likeliest meaning: for the person's own microphone noise light and compressor medium, and music that ducks under it if there is music. When only part of a request is possible, do that part and say in the reply what was left out.",
+  "Use TrackGrid only when the person asks to see or choose tracks themselves. Otherwise decide the tracks with Requirements.",
+  'Ask a Question only when acting on a wrong guess would change the wrong source, or nothing sensible can be guessed. If it names one source by its label or kind, such as "my guest", act on it. "Drop", "cut" and "kill" a source mean keep it out of the recording.',
   "Background noise, hiss, hum or fan noise with no source named means the user's own microphone: use an Effect noise on it without asking. Ask only when there are several microphones of the user's.",
   'Mute, headphone monitoring, left/right balance and sync delay are Setting controls. "Mute" means the mute setting; keeping a source off the recording or a track is a Requirement.',
   "Add a Setting only when the request is itself about muting, headphones, left/right or delay, including undoing a mute. A source that should be recorded but is muted or monitoring-only is put right by buttons already on screen or by FixRoute: never add a Setting for that.",
   "When the request names several sources or several problems, put one control for each in the same Panel. If they are all for one source, set the Panel's about to it. Filter requests need no heardAtDb and no Requirement.",
   "Combine controls in one Panel when the request needs more than one, such as Level and Tone for the same source. 1 to 4 controls. The panel's 'about' is the source it belongs to; leave it out only when the panel covers several sources, for example with TrackGrid.",
-  "If the request is ambiguous, don't guess: use a Question with 2 to 4 complete requests this setup can support.",
+  "A Question has 2 to 4 complete requests this setup can support.",
   "OBS has no reverb or echo filter, and these controls can't edit a recording, change video or scenes, or start a stream or recording. For those, say so plainly in the reply and add nothing else.",
   'In the reply, write each source\'s label in full, such as "Source 2 and Source 3"; never "Sources 2 and 3" or a range.',
   'The reply is at most 2 short sentences in the person\'s language, in plain words, naming sources by label. Never say that something is fixed, passed, safe or done, and never say you changed OBS: nothing changes until the person presses a button, and only a recording proves anything. Word it as the goal ("Host and Guest should only be on track 1"), never as done ("are back on track 1", "is now on", "cleared").',
@@ -34,7 +37,7 @@ r2 = Requirement("src_caller", 2, "present")
 r3 = Requirement("src_jingle", 1, "absent")
 r4 = Requirement("src_jingle", 2, "absent")`,
   `Request: "I can barely hear the presenter over the music, and they sound tinny" (both have heardAtDb)
-root = Stage([], panel, "Set the level first, then listen while you shape the tone.")
+root = Stage([], panel, "The presenter should sit above the music and sound fuller.")
 panel = Panel("The presenter is getting lost", [level, tone], "src_presenter")
 level = Level("src_presenter", "src_music")
 tone = Tone("src_presenter", 4, 0, -3)`,
@@ -45,13 +48,19 @@ panel = Panel("The caller isn't being recorded", [why, fix], "src_caller")
 why = Why("src_caller")
 fix = FixRoute("src_caller")`,
   `Request: "there's a hum on my mic, and the music should drop when I talk"
-root = Stage([], panel, "Pick how strong each one should be, then apply it.")
+root = Stage([], panel, "The hum should go, and the music should drop while the presenter talks.")
 panel = Panel("Cleaning up your mic and music", [noise, under])
 noise = Effect("src_presenter", "noise", "medium")
 under = Effect("src_music", "duck", "medium", "src_presenter")`,
   `Request: "make it good"
+root = Stage([], panel, "The presenter should sound cleaner and steadier, with the music dropping while they talk.")
+panel = Panel("A cleaner, steadier mix", [noise, even, under])
+noise = Effect("src_presenter", "noise", "light")
+even = Effect("src_presenter", "compressor", "medium")
+under = Effect("src_music", "duck", "medium", "src_presenter")`,
+  `Request: "turn the guest down" (two guests)
 root = Stage([], ask)
-ask = Question("What should be better?", ["Make the presenter louder than the music", "Record the caller separately", "Keep the jingles out of the recording"])`,
+ask = Question("Which guest?", ["Turn the caller down", "Turn the panellist down"])`,
 ];
 export const userMessage = (
   intent: string,

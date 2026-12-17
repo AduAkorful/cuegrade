@@ -13,7 +13,7 @@ import type {
 import { contractHash } from "@/domain/hash";
 import { AppError } from "@/domain/errors";
 import { applyOperations, checkConfiguration } from "@/engine/routes";
-import { draftFrom, mergeWishes, mixTrack, setCell, setWant, solos, wantOf } from "@/engine/wishes";
+import { draftFrom, mergeWishes, mixTrack, observed, setCell, setWant, solos, wantOf } from "@/engine/wishes";
 import type { MonitorChoice } from "@/engine/planner";
 import { Session, type Review } from "@/live/session";
 import type { RunState } from "@/live/rehearsal";
@@ -263,10 +263,13 @@ async function busy<T>(
     return await f();
   } catch (e) {
     if (!codeOf(e)) console.error(e);
-    onError(message(e));
     if (codeOf(e) === "DISCONNECTED") set({ connected: false, stale: true });
-    else if (["STALE", "CONFLICT", "NOT_CONFIRMED", "EXPIRED"].includes(codeOf(e)))
-      void actions.refresh(true);
+    else if (["STALE", "CONFLICT", "NOT_CONFIRMED", "EXPIRED"].includes(codeOf(e))) {
+      // These messages say the page is up to date, so make that true before the buttons come back.
+      while (reading) await new Promise((r) => setTimeout(r, 50));
+      await actions.refresh(true);
+    }
+    onError(message(e));
     return null;
   } finally {
     set({ busy: null });
@@ -405,7 +408,9 @@ export const actions = {
   dismiss: () => set({ reply: null }),
   closePanel() {
     preview.stop();
-    set({ panel: null });
+    const r = get().reply;
+    // The sentence that introduced the panel goes with it; a problem stays.
+    set({ panel: null, ...(get().panel && r && r.tone !== "bad" ? { reply: null } : {}) });
   },
 
   // ── Opening a setup ─────────────────────────────────────────────────────────
@@ -619,13 +624,14 @@ export const actions = {
       }),
     );
   },
-  /** Every off source that needs no decision from the person, as one change with one undo. */
+  /** Every off source a button can put right, as one change with one undo. */
   async fixAll() {
     const s = get(),
       ids = fixable(viewOf(s)!).map((b) => b.id),
       assertions = s.assertions.map((a) => (ids.includes(a.sourceId) ? { ...a, confirmed: true } : a)),
       mine = assertions.filter((a) => ids.includes(a.sourceId)),
-      ops = ids.flatMap((id) => fixFor(s.snapshot!, assertions, id).operations);
+      // What the person hears in their headphones stays as it is.
+      ops = ids.flatMap((id) => fixFor(s.snapshot!, assertions, id, "both").operations);
     if (!ops.length) return;
     wish(assertions);
     await change(ops, () =>
@@ -633,7 +639,9 @@ export const actions = {
         kind: "routing",
         assertions: mine,
         baseHash: s.snapshot!.configHash,
-        monitorChoice: {},
+        monitorChoice: Object.fromEntries(
+          fixable(viewOf(s)!).flatMap((b) => (b.fix!.choice ? [[b.id, "both" as const]] : [])),
+        ),
         overrides: {},
       }),
     );
@@ -688,12 +696,13 @@ export const actions = {
     preview.stop();
     if (p.simulated) {
       const back = p.ops.map((o) => ({ ...o, before: o.after, after: o.before }) as PatchOperation).reverse();
-      return set({
+      set({
         snapshot: applyOperations(s.snapshot!, back),
         applied: null,
         panel: null,
         reply: { text: "Undone.", tone: "ok" },
       });
+      return follow(back);
     }
     const r = await busy("undo", () => session.undo(p.patchId, p.undoToken!));
     if (!r) return;
@@ -703,6 +712,7 @@ export const actions = {
       panel: null,
       ...(r.ok ? { applied: null } : {}),
     });
+    if (r.ok) follow(p.ops);
     if (r.ok) say("Undone. OBS is back to how it was.", "ok");
     else say("OBS didn’t accept the undo. Check these settings in OBS.", "bad");
   },
@@ -945,6 +955,22 @@ export const actions = {
       });
   },
 };
+/** "OBS now records…" follows a change the person asked for here. What they said themselves stays, so a change against it is still pointed out. */
+function follow(ops: PatchOperation[]) {
+  const { snapshot, assertions } = get(),
+    ids = new Set(ops.map((o) => o.sourceId)),
+    stale = [...ids].filter((id) => {
+      const mine = assertions.filter((a) => a.sourceId === id);
+      return mine.length > 0 && mine.every(observed);
+    });
+  if (!snapshot || !stale.length) return;
+  const order = [...new Set(assertions.map((a) => a.sourceId))];
+  wish(
+    order.flatMap((id) =>
+      stale.includes(id) ? draftFrom(snapshot, [id]) : assertions.filter((a) => a.sourceId === id),
+    ),
+  );
+}
 const nameOf = (id: string) => get().snapshot?.sources.find((x) => x.id === id)?.name ?? "this source";
 
 /** Makes one change. In a sample it only changes the picture; in OBS it is written, read back, and rolled back if anything fails. */
@@ -959,6 +985,7 @@ async function change(ops: PatchOperation[], review: () => Promise<Review>, note
       applied: { patchId: crypto.randomUUID(), ops, undoToken: null, simulated: true },
       panel: null,
     });
+    follow(ops);
     return say(
       [note, `${what}. This is a sample, so your OBS wasn’t touched.`].filter(Boolean).join(" "),
       "ok",
@@ -985,6 +1012,7 @@ async function change(ops: PatchOperation[], review: () => Promise<Review>, note
       "bad",
     );
   set({ applied: { patchId: r.patchId, ops, undoToken: r.undoToken, simulated: false }, panel: null });
+  follow(ops);
   say(`Done in OBS, and read back: ${what}.`, "ok", { undo });
 }
 

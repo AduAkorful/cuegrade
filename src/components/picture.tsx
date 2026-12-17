@@ -2,14 +2,26 @@
 /** The picture: one tall block per source. Lit means a recording has it, dark means it doesn't, an outline means it is set but unproven. */
 import { Renderer } from "@openuidev/react-lang";
 import { unclear } from "@/engine/names";
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { Receipt, TrackNo } from "@/domain/schemas";
+import { Fx, bars, dance } from "./motion";
 import { library } from "@/openui/library";
 import { actions, session, useStore, useView } from "@/state/store";
 import { player, usePlayer } from "@/state/player";
 import { sampleOf } from "@/state/sample";
-import { describe, instruct, spans, type Block, type View } from "@/state/view";
-import { Cell, SoundButtons, rowName } from "./panels";
+import { describe, effectOf, fixFor, instruct, spans, type Block, type View } from "@/state/view";
+import {
+  Cell,
+  PanelButtons,
+  PanelOps,
+  Planned,
+  PutBack,
+  useLinks,
+  onBlocks,
+  onRows,
+  rowName,
+  usePlanned,
+} from "./panels";
 import { cx } from "./ui";
 import { Who } from "./who";
 
@@ -22,6 +34,8 @@ interface Draw {
   slim: boolean;
   big: boolean;
   panel: boolean;
+  /** Something is written under the bars, so they take only the room it leaves. */
+  shares: boolean;
   live: boolean;
   /** The block's own colour and whether it is going into the recording, for the bars that follow OBS's meters. */
   hue: string;
@@ -31,34 +45,73 @@ interface Draw {
   start: number;
 }
 
-function GeneratedPanel({ about }: { about: string | null }) {
-  const s = useStore(),
-    box = useRef<HTMLDivElement>(null),
-    key = s.panelKey;
+/** Puts the keyboard on the answer's main button once it can be pressed, otherwise on the first control. */
+function useStartOn(box: RefObject<HTMLElement | null>, key: number) {
+  const ready = useStore((s) => s.gen.status === "ready");
   useEffect(() => {
-    if (!phone())
-      // In a row of choices, start on the one that's selected, so the ring doesn't look like the answer.
-      [...(box.current?.querySelectorAll<HTMLElement>("button, input") ?? [])]
-        .find((e) => !e.matches(":disabled, [type=radio]:not(:checked)") && e.offsetParent)
-        ?.focus({ preventScroll: true });
-  }, [key]);
+    if (phone() || !ready) return;
+    // The controls report what they would change after they mount, so the button is enabled a moment later.
+    const t = setTimeout(() => {
+      const can = [...(box.current?.querySelectorAll<HTMLElement>("button, input") ?? [])].filter(
+        (e) => !e.matches(":disabled, [type=radio]:not(:checked)") && e.offsetParent,
+      );
+      (can.find((e) => e.matches("[data-go]")) ?? can.find((e) => e.closest(".pan")) ?? can[0])?.focus({
+        preventScroll: true,
+      });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [box, key, ready]);
+}
+/** Under the blocks for every panel: what was understood, and the button that does it. */
+function Bar({
+  about,
+  inBar,
+  adjusting,
+  onAdjust,
+  root,
+}: {
+  about: string | null;
+  /** The blocks hold the controls, so anything left over is said here. */
+  inBar: boolean;
+  adjusting: boolean;
+  onAdjust: (() => void) | null;
+  root: RefObject<HTMLElement | null>;
+}) {
+  const s = useStore(),
+    r = s.reply;
+  useStartOn(root, s.panelKey);
   return (
-    <div className="pan" ref={box} key={key}>
-      <Renderer
-        library={library}
-        response={s.gen.program}
-        isStreaming={s.gen.status === "working"}
-        onError={(e) => {
-          if (e.length && s.gen.status === "ready") console.error("panel", e);
-        }}
-      />
-      <SoundButtons about={about} />
-      <button className="link" onClick={actions.closePanel}>
-        Close
-      </button>
+    <div className="bar">
+      <div className="say" aria-live="polite">
+        {r && !r.choices && r.tone !== "bad" && <p>{r.text}</p>}
+        {s.gen.note && s.gen.source === "rules" && s.gen.note !== r?.text && <small>{s.gen.note}</small>}
+        {inBar && <Answer />}
+      </div>
+      <PanelButtons about={about} adjusting={adjusting} onAdjust={onAdjust} />
     </div>
   );
 }
+/** The generated controls. While blocks hold them, each one draws itself on its own block. */
+function Answer() {
+  const s = useStore();
+  return (
+    <Renderer
+      key={s.panelKey}
+      library={library}
+      response={s.gen.program}
+      isStreaming={s.gen.status === "working"}
+      onError={(e) => {
+        if (e.length && s.gen.status === "ready") console.error("panel", e);
+      }}
+    />
+  );
+}
+const GeneratedPanel = () => (
+  <div className="pan">
+    <Answer />
+    <PanelOps />
+  </div>
+);
 
 /** What a block offers to do about itself. One thing at most. */
 function Act({ b, v }: { b: Block; v: View }) {
@@ -73,30 +126,15 @@ function Act({ b, v }: { b: Block; v: View }) {
             ? copy.missingNote
             : copy.leakNote
           : null;
-    if (f.choice)
+    if (f.choice && s.mode !== "imported")
       return (
         <>
           <p>{story ?? b.why}</p>
-          <button
-            className="b"
-            onClick={() =>
-              actions.show({
-                panel: {
-                  title: copy?.fixTitle ?? `You hear ${b.name}. OBS doesn’t.`,
-                  about: b.id,
-                  controls: [
-                    ["Why", b.id],
-                    ["FixRoute", b.id],
-                  ],
-                },
-              })
-            }
-          >
-            {s.mode === "imported" ? "How to put" : "Put"} {b.name} back
-          </button>
+          <PutBack b={b} off={off} />
         </>
       );
-    if (!f.operations.length)
+    const ops = f.choice ? fixFor(s.snapshot!, s.assertions, b.id, "both").operations : f.operations;
+    if (!ops.length)
       return (
         <>
           <p>
@@ -109,7 +147,7 @@ function Act({ b, v }: { b: Block; v: View }) {
           )}
         </>
       );
-    const what = f.operations.map((o) =>
+    const what = ops.map((o) =>
       s.mode === "imported" ? instruct(o, b.source.obsName ?? b.name) : describe(o, b.name),
     );
     return (
@@ -212,13 +250,25 @@ export function Picture({ hot }: { hot: string[] }) {
     v = useView()!,
     pl = usePlayer(),
     pic = useRef<HTMLDivElement>(null),
+    stage = useRef<HTMLDivElement>(null),
     draws = useRef<Draw[]>([]),
     wake = useRef(0);
   const st = stageOf(s),
     panel = !st && s.panel ? s.panel : null,
     who = !st && !panel && v.blocks.some((b) => b.id === s.who) ? s.who : null,
-    inside = who ?? (panel?.about && v.blocks.some((b) => b.id === panel.about) ? panel.about : null),
-    tracks = s.tracks && !st && !panel,
+    plan = !!panel && onBlocks(s.gen.program),
+    grid = !!panel && onRows(s.gen.program),
+    planned = usePlanned(v, plan),
+    [adjustKey, setAdjustKey] = useState(-1),
+    adjusting = plan && adjustKey === s.panelKey,
+    crowd = v.blocks.length > 4,
+    links = useLinks(v),
+    thinking = s.gen.status === "working",
+    did = s.applied,
+    inside =
+      who ??
+      (!plan && !grid && panel?.about && v.blocks.some((b) => b.id === panel.about) ? panel.about : null),
+    tracks = grid || (s.tracks && !st && !panel),
     rows = tracks ? v.rows : [v.mix],
     row = s.row && v.rows.includes(s.row) ? s.row : v.mix;
   const heardIn = (r: Receipt | null | undefined, id: string) =>
@@ -226,7 +276,11 @@ export function Picture({ hot }: { hot: string[] }) {
     span = v.shown ? spans(v.shown) : {};
   const data = v.blocks.map((b): Draw => {
     const me = st?.id === b.id,
-      slim = st ? !!st.id && !me : !!inside && b.id !== inside,
+      slim = st
+        ? !!st.id && !me
+        : plan
+          ? crowd && planned.length > 0 && !planned.includes(b.id)
+          : !!inside && b.id !== inside,
       from = s.replay && me ? s.replay.playing : v.shown;
     return {
       id: b.id,
@@ -241,6 +295,7 @@ export function Picture({ hot }: { hot: string[] }) {
       slim,
       big: me,
       panel: inside === b.id,
+      shares: inside === b.id || planned.includes(b.id),
       live: me,
       hue: b.hue[0],
       keep: b.want === "in",
@@ -290,13 +345,26 @@ export function Picture({ hot }: { hot: string[] }) {
         if (!pic.current) return;
         const asleep = performance.now() > wake.current && !usePlayer.getState().playing && !now.run;
         // Level bars move on their own, so an otherwise still picture is only repainted, never re-fitted.
-        const moving = asleep && !now.panel && session.levelsFlowing;
+        const moving = asleep && session.levelsFlowing;
         if (asleep && !moving) return;
         if (moving && frame++ & 1) return;
+        const rowed = pic.current.classList.contains("tracks"),
+          // Bars start under the lowest line of text in any block, so they never cover it and stay level.
+          head = Math.max(
+            0,
+            ...[...pic.current.querySelectorAll<HTMLElement>(".v:not(.slim) .who")].map(
+              (w) => w.offsetTop + w.offsetHeight,
+            ),
+          );
         for (const d of draws.current) {
           const e = pic.current.querySelector<HTMLElement>(`[data-id="${CSS.escape(d.id)}"]`);
           if (!e) continue;
-          if (!moving) fit(e, d, now.tracks && !d.live && !now.panel, size(d.text));
+          if (!moving) fit(e, d, rowed && !d.live, size(d.text));
+          dance(
+            e.querySelector<HTMLElement>(".nm")!,
+            d.id,
+            d.live || now.run ? undefined : now.snapshot?.sources.find((x) => x.id === d.id)?.obsUuid,
+          );
           e.querySelectorAll("canvas").forEach(
             (c, i) =>
               d.rows[i] &&
@@ -304,8 +372,9 @@ export function Picture({ hot }: { hot: string[] }) {
                 c,
                 d,
                 d.rows[i]!,
-                now.tracks && !now.panel && !d.live,
+                rowed && !d.live,
                 e.querySelector<HTMLElement>(".act")?.offsetTop ?? e.clientHeight,
+                head,
               ),
           );
         }
@@ -333,135 +402,202 @@ export function Picture({ hot }: { hot: string[] }) {
   const ph = typeof window !== "undefined" && phone(),
     n = v.blocks.length;
   return (
-    <div className={cx("pic", tracks && "tracks", n > 5 && "many", n > 12 && "lots")} ref={pic}>
-      {tracks && (
-        <div className="rows">
-          {v.rows.map((t) => {
-            const has = v.shown?.assets.some((a) => a.track === t);
-            return (
-              <div key={t}>
-                <button aria-pressed={row === t} disabled={!has} onClick={() => listen(t)}>
-                  <span>
-                    <span className="sr">Listen to </span>
-                    {rowName(v, t)} <small>{has ? `Track ${t}` : `Track ${t}, no recording yet`}</small>
-                  </span>
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {v.blocks.map((b, i) => {
-        const d = data[i]!,
-          me = d.live,
-          open = inside === b.id,
-          dark = st ? !d.rows[0]!.lit : b.looks[row] !== "lit",
-          aside = !st && !panel && !who && dark && b.want === "out" && b.state === "met",
-          busy = b.state === "off" || b.state === "failed" || v.quiet?.sourceId === b.id;
-        const grow = st?.id
-          ? me
-            ? 1
-            : 0.025
-          : inside
-            ? open
-              ? n > 4
-                ? 5
-                : 4
-              : 0.5
-            : aside
-              ? ph
-                ? 0.6
-                : s.tracks
-                  ? 0.5
-                  : 0.42
-              : ph && busy && !tracks
-                ? 1.7
-                : 1;
-        return (
-          <section
-            key={b.id}
-            data-id={b.id}
-            aria-label={b.name}
-            className={cx(
-              "v",
-              dark && "dark",
-              open && "open-panel",
-              d.slim && "slim",
-              hot.includes(b.id) && "hot",
-            )}
-            style={{ "--c": b.hue[0], "--w": b.hue[1], flexGrow: grow } as CSSProperties}
-          >
-            {rows.map((t, j) => (
-              <div
-                key={t}
-                className={cx(
-                  "cell",
-                  d.rows[j]!.lit && "lit",
-                  (st ? !!s.run && st.done.includes(b.id) : b.looks[t] === "set") && "set",
-                )}
-              >
-                <canvas aria-hidden="true" />
-                {tracks && <Cell id={b.id} track={t} />}
-              </div>
-            ))}
-            <div className="over">
-              <h2 className="nm" title={b.name}>
-                {d.text}
-              </h2>
-              <span className="st">
-                {st
-                  ? me
-                    ? s.replay
-                      ? s.replay.playing
-                        ? "Everything else stays quiet"
-                        : "Playing, but not on this recording"
-                      : st.ready
-                        ? `Starts in ${Math.ceil(st.left ?? 0)}`
-                        : st.speak
-                          ? `Keep talking, ${Math.ceil(st.left ?? 0)} to go`
-                          : "Plays by itself. Everything else stays quiet"
-                    : ""
-                  : b.status}
-              </span>
-              {!st && !inside && !panel && !tracks && s.mode !== "fixture" && (
-                <button
-                  className={cx("who", unclear(b.source) && "ask")}
-                  onClick={() => actions.askWho(b.id)}
-                >
-                  {unclear(b.source) ? (
-                    <>
-                      Who is this? <span className="sr">{b.name}</span>
-                    </>
-                  ) : b.source.obsName ? (
-                    <>
-                      {b.source.obsName} in OBS<span className="sr">. Rename {b.name}</span>
-                    </>
-                  ) : (
-                    <>
-                      Rename <span className="sr">{b.name}</span>
-                    </>
-                  )}
-                </button>
+    <div className="board" ref={stage}>
+      <div
+        className={cx(
+          "pic",
+          tracks && "tracks",
+          n > 5 && "many",
+          n > 12 && "lots",
+          plan && "planning",
+          thinking && "thinking",
+          panel && !plan && !grid && !inside && "under",
+        )}
+        ref={pic}
+      >
+        {tracks && (
+          <div className="rows">
+            {v.rows.map((t) => {
+              const has = v.shown?.assets.some((a) => a.track === t);
+              return (
+                <div key={t}>
+                  <button aria-pressed={row === t} disabled={!has} onClick={() => listen(t)}>
+                    <span>
+                      <span className="sr">Listen to </span>
+                      {rowName(v, t)} <small>{has ? `Track ${t}` : `Track ${t}, no recording yet`}</small>
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {v.blocks.map((b, i) => {
+          const d = data[i]!,
+            me = d.live,
+            open = inside === b.id,
+            dark = st ? !d.rows[0]!.lit : b.looks[row] !== "lit",
+            mine = planned.includes(b.id),
+            aside = !st && !panel && !who && dark && b.want === "out" && b.state === "met",
+            busy = b.state === "off" || b.state === "failed" || v.quiet?.sourceId === b.id;
+          const grow = st?.id
+            ? me
+              ? 1
+              : 0.025
+            : inside
+              ? open
+                ? n > 4
+                  ? 5
+                  : 4
+                : 0.5
+              : plan
+                ? mine
+                  ? crowd
+                    ? 4
+                    : planned.length > 1
+                      ? 1.7
+                      : 2.6
+                  : crowd
+                    ? 0.5
+                    : 1
+                : aside
+                  ? ph
+                    ? 0.6
+                    : s.tracks
+                      ? 0.5
+                      : 0.42
+                  : ph && busy && !tracks
+                    ? 1.7
+                    : 1;
+          return (
+            <section
+              key={b.id}
+              data-id={b.id}
+              aria-label={b.name}
+              className={cx(
+                "v",
+                dark && "dark",
+                open && "open-panel",
+                mine && "mine",
+                d.slim && "slim",
+                hot.includes(b.id) && "hot",
               )}
-              {!st && (open || (!panel && !who && !tracks)) && (
-                <div className="act">
-                  {who === b.id ? (
-                    <Who key={b.id} b={b} />
-                  ) : open ? (
-                    <GeneratedPanel about={b.id} />
-                  ) : (
-                    <Act b={b} v={v} />
+              style={
+                { "--c": b.hue[0], "--w": b.hue[1], flexGrow: grow, "--i": Math.min(i, 12) } as CSSProperties
+              }
+            >
+              {rows.map((t, j) => (
+                <div
+                  key={t}
+                  className={cx(
+                    "cell",
+                    d.rows[j]!.lit && "lit",
+                    (st ? !!s.run && st.done.includes(b.id) : b.looks[t] === "set") && "set",
                   )}
+                >
+                  <canvas aria-hidden="true" />
+                  {tracks && <Cell id={b.id} track={t} />}
+                </div>
+              ))}
+              {did && !st && did.ops.some((o) => o.sourceId === b.id) && (
+                <div className="flood" key={did.patchId} aria-hidden="true">
+                  {[
+                    ...new Set(
+                      did.ops
+                        .filter((o) => o.sourceId === b.id)
+                        .map((o) =>
+                          o.field === "tracks" || o.field === "monitor"
+                            ? b.want === "in"
+                              ? "Back in"
+                              : "Kept out"
+                            : effectOf(
+                                o,
+                                v.blocks.map((x) => x.source),
+                              ),
+                        ),
+                    ),
+                  ].map((t) => (
+                    <b key={t}>{t}</b>
+                  ))}
                 </div>
               )}
-            </div>
-          </section>
-        );
-      })}
-      {panel && !inside && (
-        <div className="sheet">
-          <GeneratedPanel about={null} />
-        </div>
+              <div className="over">
+                <h2 className="nm" title={b.name}>
+                  {d.text}
+                </h2>
+                <span className="st">
+                  {st
+                    ? me
+                      ? s.replay
+                        ? s.replay.playing
+                          ? "Everything else stays quiet"
+                          : "Playing, but not on this recording"
+                        : st.ready
+                          ? `Starts in ${Math.ceil(st.left ?? 0)}`
+                          : st.speak
+                            ? `Keep talking, ${Math.ceil(st.left ?? 0)} to go`
+                            : "Plays by itself. Everything else stays quiet"
+                      : ""
+                    : b.status}
+                </span>
+                {!st && !inside && !panel && !tracks && s.mode !== "fixture" && (
+                  <button
+                    className={cx("who", unclear(b.source) && "ask")}
+                    onClick={() => actions.askWho(b.id)}
+                  >
+                    {unclear(b.source) ? (
+                      <>
+                        Who is this? <span className="sr">{b.name}</span>
+                      </>
+                    ) : b.source.obsName ? (
+                      <>
+                        {b.source.obsName} in OBS<span className="sr">. Rename {b.name}</span>
+                      </>
+                    ) : (
+                      <>
+                        Rename <span className="sr">{b.name}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                {mine && !st && (
+                  <div className="act">
+                    <Planned id={b.id} adjusting={adjusting} />
+                  </div>
+                )}
+                {!st && (open || (!panel && !who && !tracks)) && (
+                  <div className="act">
+                    {who === b.id ? (
+                      <Who key={b.id} b={b} />
+                    ) : open ? (
+                      <GeneratedPanel />
+                    ) : (
+                      <Act b={b} v={v} />
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        })}
+        {panel && !plan && !grid && !inside && (
+          <div className="sheet">
+            <GeneratedPanel />
+          </div>
+        )}
+      </div>
+      <Fx
+        links={st || inside || tracks || (panel && !plan) ? [] : links}
+        hues={Object.fromEntries(v.blocks.map((b) => [b.id, b.hue[0]]))}
+      />
+      {panel && (
+        <Bar
+          about={inside}
+          inBar={plan || grid}
+          adjusting={adjusting}
+          onAdjust={plan ? () => setAdjustKey(adjusting ? -1 : s.panelKey) : null}
+          root={stage}
+        />
       )}
     </div>
   );
@@ -510,7 +646,14 @@ function holdPeak(id: string, trace: number[]): number {
   return v;
 }
 /** Real levels only: the stored waveform of a recording, or OBS's input meter while one is being made. */
-function paint(cv: HTMLCanvasElement, d: Draw, r: Draw["rows"][number], tracks: boolean, floor: number) {
+function paint(
+  cv: HTMLCanvasElement,
+  d: Draw,
+  r: Draw["rows"][number],
+  tracks: boolean,
+  floor: number,
+  head: number,
+) {
   const W = cv.clientWidth,
     H = cv.clientHeight;
   if (W < 4 || H < 4) return;
@@ -524,7 +667,6 @@ function paint(cv: HTMLCanvasElement, d: Draw, r: Draw["rows"][number], tracks: 
   const c = cv.getContext("2d")!;
   c.setTransform(k, 0, 0, k, 0, 0);
   c.clearRect(0, 0, W, H);
-  if (d.panel) return;
   const small = phone(),
     s = useStore.getState(),
     p = usePlayer.getState(),
@@ -532,19 +674,39 @@ function paint(cv: HTMLCanvasElement, d: Draw, r: Draw["rows"][number], tracks: 
     bar = step - 3,
     side = tracks && small ? 8 : small ? 16 : 24,
     left = small && !tracks && !d.live ? W * 0.52 : side,
-    end = tracks && !small && !d.slim ? 84 : side,
+    end = tracks && small ? 68 : tracks && !d.slim ? 84 : side,
     n = Math.floor((W - left - end) / step);
   if (n < 2) return;
   const short = !d.live && !tracks && !small && H < 480,
-    cy = H * (d.live ? 0.7 : tracks ? (small ? 0.47 : 0.62) : small ? 0.5 : short ? 0.44 : 0.53),
-    amp = d.live
-      ? H * 0.24
-      : tracks
-        ? H * (small ? 0.15 : 0.27)
-        : small
-          ? H * 0.36
-          : Math.max(8, Math.min(H * (short ? 0.14 : 0.21), floor - cy - 12)),
-    uuid = s.snapshot?.sources.find((x) => x.id === d.id)?.obsUuid,
+    // An open block keeps its bars in whatever room its controls leave.
+    over = cv.closest(".v")?.querySelector<HTMLElement>(".st"),
+    top = d.shares && over ? over.offsetTop + over.offsetHeight + 14 : 0,
+    room = (floor - 18 - top) / 2;
+  if (d.shares && !small && room < 14) return;
+  const under = !d.shares && !d.live && !tracks && !small && head ? head + 12 : 0;
+  let cy =
+      d.shares && small
+        ? 44
+        : d.shares
+          ? top + room
+          : H * (d.live ? 0.7 : tracks ? (small ? 0.47 : 0.62) : small ? 0.5 : short ? 0.44 : 0.53),
+    amp =
+      d.shares && small
+        ? 24
+        : d.shares
+          ? Math.min(room, H * 0.2)
+          : d.live
+            ? H * 0.24
+            : tracks
+              ? H * (small ? 0.15 : 0.27)
+              : small
+                ? H * 0.36
+                : Math.max(8, Math.min(H * (short ? 0.14 : 0.21), floor - cy - 12));
+  if (under && cy - amp < under) {
+    amp = Math.max(8, Math.min(amp, (floor - 12 - under) / 2));
+    cy = under + amp;
+  }
+  const uuid = s.snapshot?.sources.find((x) => x.id === d.id)?.obsUuid,
     live =
       d.live && s.run
         ? session.run?.trace(d.id, 3.2, n)
@@ -563,6 +725,7 @@ function paint(cv: HTMLCanvasElement, d: Draw, r: Draw["rows"][number], tracks: 
       for (let i = a; i < b && i < w.length; i++) m = Math.max(m, w[i]![1], -w[i]![0]);
       return m;
     };
+  bars.set(d.id, { cy: cy + cv.parentElement!.offsetTop, amp, left, right: left + n * step - 3 });
   const idle = !!live && !d.live,
     cap = idle ? holdPeak(d.id, live!) : 0;
   c.fillStyle = r.lit ? d.w : "#59616e";

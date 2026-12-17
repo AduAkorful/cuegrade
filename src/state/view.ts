@@ -3,6 +3,7 @@ import type {
   Assertion,
   AudioSource,
   CheckResult,
+  FilterKind,
   Mode,
   PatchOperation,
   Receipt,
@@ -114,7 +115,7 @@ export interface SoundChange {
   settings?: SettingChoice[];
 }
 /** Sources one button can put right: there's something to write and nothing to ask first. */
-export const fixable = (v: View) => v.off.filter((b) => b.fix?.operations.length && !b.fix.choice);
+export const fixable = (v: View) => v.off.filter((b) => b.fix?.choice || b.fix?.operations.length);
 /** The one list of OBS changes a set of sliders means: what's shown before pressing is what gets written. */
 export function soundOps(sources: AudioSource[], changes: SoundChange[]): PatchOperation[] {
   const ops = changes.flatMap(({ id, volumeDb, tone, effects = [], settings = [] }) => {
@@ -410,6 +411,61 @@ const MONITOR = {
   both: "Monitor and Output",
   unknown: "unknown",
 } as const;
+/** What an operation will sound like, short enough to be read across the room on the block it changes. */
+export function effectOf(op: PatchOperation, sources: AudioSource[]): string {
+  if (op.field === "muted") return op.after ? "Goes silent" : "Sound comes back on";
+  if (op.field === "volume") {
+    const d = Math.round(op.after - op.before);
+    return d ? `${Math.abs(d)} dB ${d < 0 ? "quieter" : "louder"}` : "Volume nudged";
+  }
+  if (op.field === "monitor")
+    return op.after === "both"
+      ? "In your headphones and the recording"
+      : op.after === "only"
+        ? "Only in your headphones"
+        : "Out of your headphones";
+  if (op.field === "balance") {
+    const at = Math.round((op.after - 0.5) * 200);
+    return at ? `${Math.abs(at)}% to the ${at < 0 ? "left" : "right"}` : "Back to the centre";
+  }
+  if (op.field === "sync")
+    return op.after ? `${num(Math.abs(op.after))} ms ${op.after < 0 ? "earlier" : "later"}` : "No delay";
+  if (op.field === "filter") {
+    const under = op.after?.settings.sidechain_source ?? op.before?.settings.sidechain_source,
+      ducks = op.kind === "compressor_filter" && typeof under === "string" && under !== "none",
+      on = !!op.after?.on;
+    if (ducks) {
+      const who = sources.find((x) => (x.obsName ?? x.name) === under)?.name ?? under;
+      return `${on ? "Drops" : "Stops dropping"} when ${who} talks`;
+    }
+    const [yes, no] = SOUNDS[op.kind] ?? ["Filter on", "Filter off"];
+    return on ? yes : no;
+  }
+  if (op.field === "tone") return op.after ? toneOf(op.after) : "Back to the original tone";
+  return "Tracks changed";
+}
+/** Says the two ends first: they are what people hear as warm, boomy, bright or harsh. */
+const toneOf = ({ low, mid, high }: { low: number; mid: number; high: number }) => {
+  const said = [
+    low && `${low > 0 ? "fuller" : "less"} bass`,
+    high && `${high > 0 ? "brighter" : "softer"} highs`,
+    mid && `${mid > 0 ? "clearer" : "less"} middle`,
+  ].filter((x): x is string => !!x);
+  if (!said.length) return "Tone left as it is";
+  const text = said.length > 2 ? `${said[0]}, ${said[1]}, ${said[2]}` : said.join(", ");
+  return text[0]!.toUpperCase() + text.slice(1);
+};
+const SOUNDS: Partial<Record<FilterKind, [on: string, off: string]>> = {
+  noise_suppress_filter: ["Background noise removed", "Background noise left in"],
+  noise_suppress_filter_v2: ["Background noise removed", "Background noise left in"],
+  noise_gate_filter: ["Silent between words", "No longer cut between words"],
+  expander_filter: ["Quieter between words", "Gaps left as they are"],
+  compressor_filter: ["Loud and quiet evened out", "Loud and quiet left as they are"],
+  limiter_filter: ["Peaks held back", "Peaks left as they are"],
+  gain_filter: ["Extra volume", "No extra volume"],
+  upward_compressor_filter: ["Quiet parts brought up", "Quiet parts left as they are"],
+  invert_polarity_filter: ["Polarity flipped", "Polarity back to normal"],
+};
 /** What an operation does in OBS, in OBS's own words, so the button next to it can be trusted. */
 export function describe(op: PatchOperation, name: string): string {
   if (op.field === "muted") return op.after ? `Mutes ${name}` : `Unmutes ${name}`;

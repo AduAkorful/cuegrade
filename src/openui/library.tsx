@@ -24,7 +24,7 @@ const Why = defineComponent({
 const FixRoute = defineComponent({
   name: "FixRoute",
   description:
-    "Shows the exact OBS change that makes this source match what the person wants, with a button to make it. Asks about headphones when that matters.",
+    "Shows the exact OBS change that makes this source match what the person wants, with a button to make it. Leaves headphones as they are.",
   props: z.object({ sourceId: source }),
   component: function C({ props }) {
     return <P.FixRoute id={props.sourceId} streaming={useIsStreaming()} />;
