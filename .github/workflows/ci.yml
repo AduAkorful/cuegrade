@@ -26,6 +26,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # One unit test builds a multitrack recording with ffmpeg, which the runner doesn't have.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm format:check
