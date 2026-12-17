@@ -42,6 +42,15 @@ describe("provider stream (mock)", () => {
     reply = (r) => r.end(delta("root = "));
     await expect(run()).rejects.toThrow();
   });
+  it("reports a limit sent inside a successful response", async () => {
+    reply = (r) => r.end(`data: ${JSON.stringify({ error: { message: "secret", code: "429" } })}\n\n`);
+    const e = await run().then(
+      () => null,
+      (x) => x,
+    );
+    expect(e.code).toBe("PROVIDER_LIMIT");
+    expect(e.message).not.toContain("secret");
+  });
   it("stops runaway output", async () => {
     reply = (r) => r.end(delta("x".repeat(25_000)) + "data: [DONE]\n\n");
     await expect(run()).rejects.toThrow();

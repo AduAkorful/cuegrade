@@ -26,6 +26,9 @@ const systemPrompt = (gateway: boolean) =>
       }))
     : fullPrompt.prompt;
 
+const limited = () =>
+  new AppError("PROVIDER_LIMIT", "The AI’s request limit was reached. Try again later.", true, 429);
+
 /** Streams plain OpenUI Lang text. Aborts if the provider stalls or the client goes away. */
 export async function streamProgram(
   message: string,
@@ -80,67 +83,87 @@ export async function streamProgram(
     throw res.status === 401 || res.status === 403
       ? new AppError("PROVIDER_AUTH", "The OpenUI key was rejected. Check it in .env.local.", false, 502)
       : res.status === 429
-        ? new AppError("PROVIDER_LIMIT", "The generation limit was reached. Try again shortly.", true, 429)
+        ? limited()
         : new AppError("PROVIDER", "The generation service had a problem. Try again.", true, 502);
   }
   const reader = res.body.getReader(),
     dec = new TextDecoder(),
     enc = new TextEncoder();
-  let buf = "",
-    size = 0,
-    finished = false;
+  let size = 0;
+  async function* pieces() {
+    let buf = "",
+      finished = false;
+    for (;;) {
+      const { done, value } = await reader.read();
+      touch();
+      if (done) {
+        if (finished) return;
+        throw new Error("cut off");
+      }
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split("\n");
+      buf = lines.pop()!;
+      let text = "";
+      for (const l of lines) {
+        if (!l.startsWith("data:")) continue;
+        const d = l.slice(5).trim();
+        if (d === "[DONE]") {
+          finished = true;
+          continue;
+        }
+        let j: {
+          error?: { code?: unknown };
+          choices?: { delta?: { content?: string }; finish_reason?: string | null }[];
+        };
+        try {
+          j = JSON.parse(d);
+        } catch {
+          continue;
+        }
+        // The gateway reports a used-up allowance inside a successful response.
+        if (j.error) throw String(j.error.code) === "429" ? limited() : new Error("provider error");
+        text += j.choices?.[0]?.delta?.content ?? "";
+        if (j.choices?.[0]?.finish_reason === "stop") finished = true;
+      }
+      if (text) {
+        size += text.length;
+        if (size > 24_000) throw new Error("too long");
+        yield enc.encode(text);
+      }
+    }
+  }
+  const it = pieces(),
+    fail = (e: unknown) => {
+      end();
+      ac.abort();
+      return e;
+    };
+  // Waiting for the first piece lets an early error reach the person as what it is, not as a broken connection.
+  let next: IteratorResult<Uint8Array> | null;
+  try {
+    next = await it.next();
+  } catch (e) {
+    throw fail(
+      e instanceof AppError
+        ? e
+        : new AppError("PROVIDER", "The generation service had a problem. Try again.", true, 502),
+    );
+  }
   const stream = new ReadableStream<Uint8Array>({
     async pull(c) {
       try {
-        for (;;) {
-          const { done, value } = await reader.read();
-          touch();
-          if (done) {
-            end();
-            if (finished) c.close();
-            else c.error(new Error("cut off"));
-            return;
-          }
-          buf += dec.decode(value, { stream: true });
-          const lines = buf.split("\n");
-          buf = lines.pop()!;
-          let text = "";
-          for (const l of lines) {
-            if (!l.startsWith("data:")) continue;
-            const d = l.slice(5).trim();
-            if (d === "[DONE]") {
-              finished = true;
-              continue;
-            }
-            let j: {
-              error?: unknown;
-              choices?: { delta?: { content?: string }; finish_reason?: string | null }[];
-            };
-            try {
-              j = JSON.parse(d);
-            } catch {
-              continue;
-            }
-            if (j.error) throw new Error("provider error");
-            text += j.choices?.[0]?.delta?.content ?? "";
-            if (j.choices?.[0]?.finish_reason === "stop") finished = true;
-          }
-          if (text) {
-            size += text.length;
-            if (size > 24_000) throw new Error("too long");
-            c.enqueue(enc.encode(text));
-            return;
-          }
-        }
+        const r = next ?? (await it.next());
+        next = null;
+        if (r.done) {
+          end();
+          c.close();
+        } else c.enqueue(r.value);
       } catch (e) {
-        end();
-        ac.abort();
-        c.error(e);
+        c.error(fail(e));
       }
     },
     cancel() {
-      end();
-      ac.abort();
+      fail(null);
     },
   });
   return { stream, model: p.model };
