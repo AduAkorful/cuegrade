@@ -23,6 +23,9 @@ interface Draw {
   big: boolean;
   panel: boolean;
   live: boolean;
+  /** The block's own colour and whether it is going into the recording, for the bars that follow OBS's meters. */
+  hue: string;
+  keep: boolean;
   rows: { track: TrackNo; lit: boolean; url: string | null; wave: [number, number][] | null; dur: number }[];
   span: [number, number] | null;
   start: number;
@@ -239,6 +242,8 @@ export function Picture({ hot }: { hot: string[] }) {
       big: me,
       panel: inside === b.id,
       live: me,
+      hue: b.hue[0],
+      keep: b.want === "in",
       rows: rows.map((t) => {
         const a = from?.assets.find((x) => x.track === t);
         return {
@@ -491,6 +496,19 @@ function fit(e: HTMLElement, d: Draw, tracks: boolean, [a, b]: [number, number])
   nm.style.fontSize = `${s.toFixed(1)}px`;
   nm.style.fontStretch = `${x.toFixed(1)}%`;
 }
+/** About -2 dB on the 60 dB scale the level bars use, where a signal is about to clip. */
+const HOT = 0.97,
+  PEAK_FALL_PER_SEC = 0.22,
+  peaks = new Map<string, { v: number; at: number }>();
+/** The loudest recent level for a source, falling slowly so a short peak stays readable. */
+function holdPeak(id: string, trace: number[]): number {
+  const now = performance.now(),
+    last = peaks.get(id),
+    fallen = last ? Math.max(0, last.v - ((now - last.at) / 1000) * PEAK_FALL_PER_SEC) : 0,
+    v = Math.max(fallen, ...trace);
+  peaks.set(id, { v, at: now });
+  return v;
+}
 /** Real levels only: the stored waveform of a recording, or OBS's input meter while one is being made. */
 function paint(cv: HTMLCanvasElement, d: Draw, r: Draw["rows"][number], tracks: boolean, floor: number) {
   const W = cv.clientWidth,
@@ -545,6 +563,8 @@ function paint(cv: HTMLCanvasElement, d: Draw, r: Draw["rows"][number], tracks: 
       for (let i = a; i < b && i < w.length; i++) m = Math.max(m, w[i]![1], -w[i]![0]);
       return m;
     };
+  const idle = !!live && !d.live,
+    cap = idle ? holdPeak(d.id, live!) : 0;
   c.fillStyle = r.lit ? d.w : "#59616e";
   for (let i = 0; i < n; i++) {
     let v = 0,
@@ -559,11 +579,32 @@ function paint(cv: HTMLCanvasElement, d: Draw, r: Draw["rows"][number], tracks: 
     }
     const h = Math.max(1.5, Math.min(1, v ** 0.8) * amp);
     c.globalAlpha = h < 2 ? 0.45 : on && !d.live ? (past ? 1 : 0.45) : 1;
+    if (idle) {
+      // Colour says where the sound goes: the block's own colour when it is recorded, a quiet grey when it is kept out, red near clipping.
+      c.fillStyle = v > HOT ? "#ff5a4d" : d.keep ? d.hue : "#8a93a3";
+      if (h >= 2) c.globalAlpha = (d.keep ? 0.62 : 0.32) + 0.38 * Math.min(1, v);
+    }
     c.beginPath();
     c.roundRect(left + i * step, cy - h, bar, h * 2, Math.min(bar / 2, h));
     c.fill();
   }
   c.globalAlpha = 1;
+  if (idle && cap > 0.04) {
+    // The loudest moment of the last few seconds, falling slowly so a brief peak can still be read.
+    const y = Math.min(1, cap ** 0.8) * amp;
+    c.strokeStyle = cap > HOT ? "#ff5a4d" : d.keep ? d.hue : "#8a93a3";
+    c.globalAlpha = 0.55;
+    c.lineWidth = 2;
+    c.setLineDash([3, 7]);
+    for (const dy of [-y, y]) {
+      c.beginPath();
+      c.moveTo(left, cy + dy);
+      c.lineTo(left + n * step - (step - bar), cy + dy);
+      c.stroke();
+    }
+    c.setLineDash([]);
+    c.globalAlpha = 1;
+  }
   if (on && !d.live) {
     c.fillStyle = "#fff";
     c.fillRect(

@@ -241,9 +241,12 @@ test("the bars follow real sound, and a mute or a volume change shows on them", 
           data = g.getImageData(0, 0, w, h).data;
         let tallest = 0;
         for (let x = 0; x < w; x += 2) {
-          let n = 0;
-          for (let y = 0; y < h; y++) if (data[(y * w + x) * 4 + 3]! > 40) n++;
-          tallest = Math.max(tallest, n);
+          // The longest unbroken run, so the thin dashed peak lines don't count as a bar.
+          let run = 0;
+          for (let y = 0; y < h; y++) {
+            run = data[(y * w + x) * 4 + 3]! > 40 ? run + 1 : 0;
+            tallest = Math.max(tallest, run);
+          }
         }
         return tallest;
       });
