@@ -147,6 +147,8 @@ export class LiveObs {
   /** Adds the person's own labels to everything read from OBS. Never used for writing. */
   label: (s: Snapshot) => Snapshot = (s) => s;
   onMeters: ((m: MeterSample) => void) | null = null;
+  /** Always on while connected, so the screen can show sound moving even when no check is running. */
+  onLevels: ((m: MeterSample) => void) | null = null;
   onRecord: ((e: { state: string; path: string | null; at: number }) => void) | null = null;
 
   async connect(url: string, password: string) {
@@ -251,14 +253,16 @@ export class LiveObs {
       this.onRecord?.({ state: e.outputState, path: e.outputPath ?? null, at: performance.now() });
     });
     this.obs.on("InputVolumeMeters", (e) => {
-      if (!this.onMeters) return;
+      if (!this.onMeters && !this.onLevels) return;
       const peaks = new Map<string, number>();
       for (const i of e.inputs as Any[])
         peaks.set(
           String(i.inputUuid ?? i.inputName),
           Math.max(0, ...((i.inputLevelsMul ?? []) as number[][]).map((c) => c[1] ?? 0)),
         );
-      this.onMeters({ at: performance.now(), peaks });
+      const sample = { at: performance.now(), peaks };
+      this.onMeters?.(sample);
+      this.onLevels?.(sample);
     });
     this.obs.on("ConnectionClosed", () => {
       this.connected = false;

@@ -53,7 +53,9 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
     at = m.end;
   }
   parts.push(text.slice(at));
-  const tips = focus && !text && !s.panel && !r && !busy ? (v ? ideas(currentScene()) : FIRST) : [];
+  // While a block is waiting for its button, ideas would sit on top of that button.
+  const tips =
+    focus && !text && !s.panel && !r && !busy && !v?.off.length ? (v ? ideas(currentScene()) : FIRST) : [];
   const pick = (run: () => void) => () => {
     actions.dismiss();
     run();

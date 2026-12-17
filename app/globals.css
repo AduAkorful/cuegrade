@@ -180,6 +180,17 @@ h1:focus-visible {
 .pic.many .v:not(.slim) {
   min-width: 168px;
 }
+/* Past a dozen sources one row of narrow columns hides most of them, so they wrap into rows. */
+.pic.lots {
+  flex-wrap: wrap;
+  overflow-x: hidden;
+  overflow-y: auto;
+  align-content: stretch;
+}
+.pic.lots .v:not(.slim) {
+  flex: 1 1 168px;
+  min-height: 150px;
+}
 .v {
   flex: 1 1 0;
   min-width: 0;

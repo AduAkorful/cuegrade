@@ -278,28 +278,33 @@ export function Picture({ hot }: { hot: string[] }) {
     };
     void document.fonts.ready.then(again);
     addEventListener("resize", again);
-    let raf = requestAnimationFrame(function loop() {
-      raf = requestAnimationFrame(loop);
-      const now = useStore.getState();
-      if (!pic.current || (performance.now() > wake.current && !usePlayer.getState().playing && !now.run))
-        return;
-      for (const d of draws.current) {
-        const e = pic.current.querySelector<HTMLElement>(`[data-id="${CSS.escape(d.id)}"]`);
-        if (!e) continue;
-        fit(e, d, now.tracks && !d.live && !now.panel, size(d.text));
-        e.querySelectorAll("canvas").forEach(
-          (c, i) =>
-            d.rows[i] &&
-            paint(
-              c,
-              d,
-              d.rows[i]!,
-              now.tracks && !now.panel && !d.live,
-              e.querySelector<HTMLElement>(".act")?.offsetTop ?? e.clientHeight,
-            ),
-        );
-      }
-    });
+    let frame = 0,
+      raf = requestAnimationFrame(function loop() {
+        raf = requestAnimationFrame(loop);
+        const now = useStore.getState();
+        if (!pic.current) return;
+        const asleep = performance.now() > wake.current && !usePlayer.getState().playing && !now.run;
+        // Level bars move on their own, so an otherwise still picture is only repainted, never re-fitted.
+        const moving = asleep && !now.panel && session.levelsFlowing;
+        if (asleep && !moving) return;
+        if (moving && frame++ & 1) return;
+        for (const d of draws.current) {
+          const e = pic.current.querySelector<HTMLElement>(`[data-id="${CSS.escape(d.id)}"]`);
+          if (!e) continue;
+          if (!moving) fit(e, d, now.tracks && !d.live && !now.panel, size(d.text));
+          e.querySelectorAll("canvas").forEach(
+            (c, i) =>
+              d.rows[i] &&
+              paint(
+                c,
+                d,
+                d.rows[i]!,
+                now.tracks && !now.panel && !d.live,
+                e.querySelector<HTMLElement>(".act")?.offsetTop ?? e.clientHeight,
+              ),
+          );
+        }
+      });
     return () => {
       cancelAnimationFrame(raf);
       removeEventListener("resize", again);
@@ -323,7 +328,7 @@ export function Picture({ hot }: { hot: string[] }) {
   const ph = typeof window !== "undefined" && phone(),
     n = v.blocks.length;
   return (
-    <div className={cx("pic", tracks && "tracks", n > 5 && "many")} ref={pic}>
+    <div className={cx("pic", tracks && "tracks", n > 5 && "many", n > 12 && "lots")} ref={pic}>
       {tracks && (
         <div className="rows">
           {v.rows.map((t) => {
@@ -521,7 +526,13 @@ function paint(cv: HTMLCanvasElement, d: Draw, r: Draw["rows"][number], tracks: 
         : small
           ? H * 0.36
           : Math.max(8, Math.min(H * (short ? 0.14 : 0.21), floor - cy - 12)),
-    live = d.live && s.run ? session.run?.trace(d.id, 3.2, n) : null,
+    uuid = s.snapshot?.sources.find((x) => x.id === d.id)?.obsUuid,
+    live =
+      d.live && s.run
+        ? session.run?.trace(d.id, 3.2, n)
+        : !d.live && !d.span && !s.run && uuid && session.levelsFlowing
+          ? session.levelTrace(uuid, 3.2, n)
+          : null,
     t = p.time,
     on =
       !!r.url && p.url === r.url && !!d.span && t >= d.span[0] && t < d.span[1] && (p.playing || t > d.start),

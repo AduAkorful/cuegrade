@@ -43,6 +43,12 @@ export interface SoundChange {
   baseHash: string;
   operations: PatchOperation[];
 }
+/** Quieter than this reads as silence; louder than 0 dB is clipped by OBS anyway. */
+const LEVEL_FLOOR_DB = 60,
+  RECENT_MS = 4_000,
+  LEVELS_STALE_MS = 1_500;
+/** Each change is read back and can be undone, so one write stays small enough to check. */
+const MAX_SOUND_CHANGES = 64;
 const TTL = 5 * 60_000;
 const Assertions = z.array(Assertion).max(LIMITS.assertions);
 const checked = (a: Assertion[]) =>
@@ -79,6 +85,25 @@ export class Session<F = File> {
   ) {}
   get connected() {
     return !!this.obs?.connected;
+  }
+  /** What OBS's own meters read for each source over the last few seconds. Real readings only; nothing is drawn when OBS sends none. */
+  private recent = new Map<string, { at: number; peak: number }[]>();
+  private lastLevel = 0;
+  get levelsFlowing() {
+    return this.connected && performance.now() - this.lastLevel < LEVELS_STALE_MS;
+  }
+  /** Loudest reading per slice, oldest first, as 0 to 1 on a decibel scale so a quieter filtered signal still shows. */
+  levelTrace(uuid: string, seconds: number, bins: number): number[] {
+    const out: number[] = Array(bins).fill(0),
+      now = performance.now();
+    for (const r of this.recent.get(uuid) ?? []) {
+      const age = (now - r.at) / 1000;
+      if (age > seconds) continue;
+      const i = Math.min(bins - 1, Math.max(0, Math.floor((1 - age / seconds) * bins))),
+        v = r.peak > 0 ? Math.max(0, (20 * Math.log10(r.peak) + LEVEL_FLOOR_DB) / LEVEL_FLOOR_DB) : 0;
+      out[i] = Math.max(out[i]!, v);
+    }
+    return out;
   }
   private audit(event: string, detail: string) {
     this.log.push({ at: new Date().toISOString(), event, detail });
@@ -124,6 +149,16 @@ export class Session<F = File> {
     o.label = (s) => this.label(s);
     await o.connect(url, password);
     this.obs = o;
+    this.recent.clear();
+    o.onLevels = (m) => {
+      for (const [uuid, peak] of m.peaks) {
+        const a = this.recent.get(uuid) ?? [];
+        a.push({ at: m.at, peak });
+        while (a.length && m.at - a[0]!.at > RECENT_MS) a.shift();
+        this.recent.set(uuid, a);
+      }
+      this.lastLevel = m.at;
+    };
     this.audit("connect", o.version.obs);
     return { version: o.version, snapshot: await o.snapshot() };
   }
@@ -166,7 +201,12 @@ export class Session<F = File> {
       operations = plan.operations;
       unresolved = plan.unresolved;
     } else {
-      operations = z.array(PatchOperation).max(16).parse(c.operations);
+      if (Array.isArray(c.operations) && c.operations.length > MAX_SOUND_CHANGES)
+        throw new AppError(
+          "INVALID",
+          `That is ${c.operations.length} changes at once. Cuegrade writes up to ${MAX_SOUND_CHANGES} at a time, so ask for fewer sources.`,
+        );
+      operations = z.array(PatchOperation).parse(c.operations);
       if (operations.some((x) => x.field === "tracks"))
         throw new AppError("INVALID", "That isn't a sound change.");
       // A ducking filter names another source. It has to be one of these.

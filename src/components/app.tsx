@@ -12,8 +12,19 @@ import { Talk } from "./talk";
 import { Icon, cx } from "./ui";
 
 const joined = (x: ReactNode[]) => x.flatMap((n, i) => (i ? [i === x.length - 1 ? " and " : ", ", n] : [n]));
+/** A long list of names stops being a sentence; the blocks below name every source. */
+const SHOWN = 8,
+  few = <T,>(a: T[]) => (a.length > SHOWN + 2 ? a.slice(0, SHOWN) : a);
 function Wish({ v }: { v: View }) {
   const s = useStore(),
+    list = (a: Block[]) =>
+      few(a).length < a.length ? (
+        <>
+          {few(a).flatMap((b, i) => [i ? ", " : "", word(b)])} and {a.length - few(a).length} more
+        </>
+      ) : (
+        joined(a.map(word))
+      ),
     word = (b: Block) => (
       <button
         key={b.id}
@@ -33,7 +44,7 @@ function Wish({ v }: { v: View }) {
   return (
     <span>
       {draft ? (s.snapshot?.recording.selectedTracks ? "OBS now records " : "OBS now sends ") : "Record "}
-      {on.length ? joined(on.map(word)) : "nobody"}{" "}
+      {on.length ? list(on) : "nobody"}{" "}
       <button className="w" aria-pressed={s.tracks} onClick={actions.toggleTracks}>
         {alone.length ? (
           <>in one mix, plus {alone.length > 2 ? `${alone.length} tracks` : alone.join(" and ")} alone</>
@@ -41,8 +52,7 @@ function Wish({ v }: { v: View }) {
           "in one mix"
         )}
       </button>
-      {out.length ? <>, without {joined(out.map(word))}</> : null}.
-      {draft ? " Click a name to change it." : ""}
+      {out.length ? <>, without {list(out)}</> : null}.{draft ? " Click a name to change it." : ""}
     </span>
   );
 }
