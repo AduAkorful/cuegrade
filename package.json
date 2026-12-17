@@ -24,6 +24,7 @@
     "obs:fetch": "scripts/obs/fetch-sandbox.sh",
     "obs:start": "scripts/obs/start.sh",
     "obs:setup": "tsx scripts/obs/setup-scene.ts",
+    "obs:demo": "tsx scripts/obs/demo-scene.ts",
     "test:media": "playwright test -c tests/media/playwright.config.ts",
     "test:media:firefox": "tsx tests/media/firefox.mts"
   },
