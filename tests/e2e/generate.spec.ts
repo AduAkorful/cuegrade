@@ -43,6 +43,15 @@ test("a generated panel is drawn with working controls, and only settings are se
   await btn(page, "Details").click();
   await expect(dlg(page)).toContainText("Written by mock-model");
 });
+test("a track table never hides the fixes a request calls for", async ({ page }) => {
+  await mock(page, (b) => ({
+    text: `root = Stage([r1], panel, "Music gets track 2.")\nr1 = Requirement("${id(b, "Music")}", 2, "present")\npanel = Panel("Who goes where", [grid])\ngrid = TrackGrid(["${id(b, "Guest")}", "${id(b, "Host")}"])`,
+  }));
+  await interview(page);
+  await say(page, "put my guest on track 3");
+  await expect(btn(page, "Put Guest back")).toBeVisible();
+  await expect(page.locator(".pan")).toHaveCount(0);
+});
 test("a broken program gets one repair", async ({ page }) => {
   const seen = await mock(page, (b) => ({
     text: b.repair ? good(b) : good(b).replace(/Why\("[^"]+"/, 'Why("src_invented"'),

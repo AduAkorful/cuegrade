@@ -34,8 +34,9 @@ function GeneratedPanel({ about }: { about: string | null }) {
     key = s.panelKey;
   useEffect(() => {
     if (!phone())
-      box.current
-        ?.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled)")
+      // In a row of choices, start on the one that's selected, so the ring doesn't look like the answer.
+      [...(box.current?.querySelectorAll<HTMLElement>("button, input") ?? [])]
+        .find((e) => !e.matches(":disabled, [type=radio]:not(:checked)") && e.offsetParent)
         ?.focus({ preventScroll: true });
   }, [key]);
   return (

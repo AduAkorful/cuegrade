@@ -80,7 +80,10 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
           </div>
         ) : r?.choices ? (
           <div className="ideas q">
-            <p>{r.text}</p>
+            <p>
+              {r.text}
+              {s.gen.note && s.gen.source === "rules" ? <small> {s.gen.note}</small> : null}
+            </p>
             {r.choices.map((c) => (
               <button type="button" key={c.label} onClick={pick(c.run)}>
                 {c.label}
@@ -99,7 +102,9 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
           <div className={cx("ans", r.tone)}>
             <p role={r.tone === "bad" ? "alert" : undefined}>
               {r.text}
-              {s.gen.note && s.gen.source === "rules" ? <small> {s.gen.note}</small> : null}
+              {s.gen.note && s.gen.source === "rules" && s.gen.note !== r.text ? (
+                <small> {s.gen.note}</small>
+              ) : null}
             </p>
             {r.undo && (
               <button type="button" onClick={r.undo}>

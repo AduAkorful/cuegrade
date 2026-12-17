@@ -1575,3 +1575,89 @@ pre {
     animation: none !important;
   }
 }
+
+/* OBS filters and source settings inside a panel */
+.fx {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.fx h3 {
+  font-size: 20px;
+  font-weight: 750;
+}
+.fx h3 em {
+  font-style: normal;
+  font-weight: 500;
+  opacity: 0.75;
+  margin-left: 6px;
+}
+.pan .fx p {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.seg input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.seg span {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid #ffffff73;
+  border-radius: 999px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.seg input:checked + span {
+  background: #fff;
+  border-color: #fff;
+  color: #000;
+}
+.seg input:focus-visible + span {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.seg:disabled span {
+  cursor: default;
+  opacity: 0.6;
+}
+.under,
+.ms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+}
+.under select,
+.ms input {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 2px solid #ffffff73;
+  background: var(--room);
+}
+.ms input {
+  width: 9ch;
+}
+/* The words say what will change; the choices behind them open on Adjust. */
+.pan:not(:has([aria-expanded="true"])) .fx {
+  display: none;
+}
+/* With many narrow blocks the button says enough; the sentence above it would push it off the screen. */
+@media (min-width: 761px) {
+  .pic.many .v:not(.open-panel) .act p:has(~ .pick, ~ button) {
+    display: none;
+  }
+}

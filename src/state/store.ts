@@ -8,7 +8,6 @@ import type {
   PatchOperation,
   Receipt,
   Snapshot,
-  Tone,
   TrackNo,
 } from "@/domain/schemas";
 import { contractHash } from "@/domain/hash";
@@ -20,11 +19,11 @@ import { Session, type Review } from "@/live/session";
 import type { RunState } from "@/live/rehearsal";
 import { pinned } from "@/media/evidence";
 import { browserKit } from "@/media/kit";
-import { aliasIntent, buildContext, type GenContext } from "@/openui/context";
+import { aliasIntent, buildContext, unalias, type GenContext } from "@/openui/context";
 import { guard, type PanelInfo } from "@/openui/guard";
 import { answerByRules, program, type Answer, type Scene } from "@/openui/standard";
 import { freeName, labelled, type Label, type Labels } from "@/engine/labels";
-import { named } from "@/engine/names";
+import { named, spellOut } from "@/engine/names";
 import { programText } from "@/openui/prompt";
 import spec from "@/openui/generated/schema.json";
 import * as api from "./api";
@@ -42,7 +41,18 @@ import {
   sampleOrder,
   type Sample,
 } from "./sample";
-import { buildView, describe, drift, fixFor, sameOps, toneKey, type Input, type View } from "./view";
+import {
+  fixable,
+  buildView,
+  describe,
+  drift,
+  fixFor,
+  sameOps,
+  soundOps,
+  type Input,
+  type SoundChange,
+  type View,
+} from "./view";
 
 export type Dialog =
   "connect" | "import" | "check" | "manual" | "privacy" | "save" | "about" | "details" | null;
@@ -298,6 +308,7 @@ export const contextFor = (aliases: boolean): GenContext => {
     latest: l && { checks: l.checks, measurements: l.measurements, current: v.current },
     hasBefore: !!v.before,
     aliases,
+    previous: aliasIntent(previous, snapshot, aliases),
   });
 };
 /** Suggestions in a sample stay within what was really recorded for it. */
@@ -321,9 +332,11 @@ const can = (a: Answer): boolean => {
     !a.panel ||
     a.panel.controls.every(
       ([n, id]) =>
-        (n !== "Tone" && n !== "Level") ||
+        (n !== "Tone" && n !== "Level" && n !== "Effect" && n !== "Setting") ||
         (!!e?.sound &&
           nameOf(id as string) === e.sound.source &&
+          n !== "Effect" &&
+          n !== "Setting" &&
           (n === "Level" ||
             isRecorded(
               applyOperations(snap, [
@@ -351,6 +364,8 @@ const noCapture = (undo?: () => void) =>
     { undo, choices: [{ label: "Connect OBS", run: () => actions.open("connect") }] },
   );
 
+/** The request before the one being answered. */
+let previous = "";
 let abort: AbortController | null = null,
   poll: ReturnType<typeof setInterval> | null = null,
   reading = false,
@@ -374,6 +389,7 @@ export const actions = {
     }
   },
   home() {
+    previous = "";
     quiet();
     player.stop();
     replayId++;
@@ -489,7 +505,8 @@ export const actions = {
     try {
       const old = get().snapshot,
         snapshot = await session.snapshot();
-      if (get().mode !== "live-obs") return;
+      // A change made while this read was running has already put something newer on screen.
+      if (get().mode !== "live-obs" || get().snapshot !== old) return;
       const same = old?.configHash === snapshot.configHash;
       if (!same || !quietly || get().stale) set({ snapshot, stale: false, connected: true });
       if (old && !same && !get().busy) {
@@ -602,36 +619,40 @@ export const actions = {
       }),
     );
   },
-  /** Writes a level, a tone, or both, as one change with one undo. */
-  async setSound(changes: { id: string; volumeDb?: number; tone?: Tone }[]) {
+  /** Every off source that needs no decision from the person, as one change with one undo. */
+  async fixAll() {
+    const s = get(),
+      ids = fixable(viewOf(s)!).map((b) => b.id),
+      assertions = s.assertions.map((a) => (ids.includes(a.sourceId) ? { ...a, confirmed: true } : a)),
+      mine = assertions.filter((a) => ids.includes(a.sourceId)),
+      ops = ids.flatMap((id) => fixFor(s.snapshot!, assertions, id).operations);
+    if (!ops.length) return;
+    wish(assertions);
+    await change(ops, () =>
+      session.preview({
+        kind: "routing",
+        assertions: mine,
+        baseHash: s.snapshot!.configHash,
+        monitorChoice: {},
+        overrides: {},
+      }),
+    );
+  },
+  /** Writes levels, tone, filters and settings as one change with one undo. */
+  async setSound(changes: SoundChange[]) {
     const s = get(),
       e = sampleOf(s.sampleId);
     let note = "",
-      ops: PatchOperation[] = changes.flatMap(({ id, volumeDb, tone }) => {
-        const x = s.snapshot!.sources.find((y) => y.id === id)!,
-          out: PatchOperation[] = [];
-        if (volumeDb !== undefined && x.volumeDb !== null && Math.abs(volumeDb - x.volumeDb) >= 0.1)
-          out.push({
-            field: "volume",
-            sourceId: id,
-            before: x.volumeDb,
-            after: volumeDb,
-            reason: `change ${x.name}'s level`,
-          });
-        if (tone && toneKey(tone) !== toneKey(x.tone))
-          out.push({
-            field: "tone",
-            sourceId: id,
-            before: x.tone ?? null,
-            after: tone,
-            reason: `change how ${x.name} sounds`,
-          });
-        return out;
-      });
+      ops = soundOps(s.snapshot!.sources, changes);
     if (!ops.length) return actions.closePanel();
     if (s.mode === "fixture") {
       const only = e?.sound;
-      if (!only || ops.some((o) => nameOf(o.sourceId) !== only.source)) return noCapture();
+      if (
+        !only ||
+        ops.some((o) => o.field !== "volume" && o.field !== "tone") ||
+        ops.some((o) => nameOf(o.sourceId) !== only.source)
+      )
+        return noCapture();
       const real = ops.map((o) =>
         o.field === "volume"
           ? { ...o, after: only.volumeDb }
@@ -829,11 +850,15 @@ export const actions = {
         },
       });
     }
+    if (!s.snapshot.sources.length)
+      return say("There’s no audio source here yet. Add one in OBS, then press Refresh.");
     if (s.mode !== "fixture" && s.caps?.model && s.aliases === null)
       return set({ pending: t, dialog: "privacy" });
     quiet();
     set({ reply: null, panel: null, who: null, ab: "after" });
-    await generate(t);
+    const asked = spellOut(t, s.snapshot.sources);
+    await generate(asked);
+    previous = asked;
   },
   async setAliases(aliases: boolean) {
     set({ aliases, dialog: null });
@@ -995,9 +1020,15 @@ function settle(
     moved &&
     !viewOf(get())!.off.length &&
     solos(next, mixTrack(s.snapshot!, next)).length !== solos(was, mixTrack(s.snapshot!, was)).length;
+  // A track table over the blocks would hide the fix buttons the person needs next.
+  const covers =
+    moved &&
+    viewOf(get())!.off.length > 0 &&
+    g.components.includes("TrackGrid") &&
+    g.components.every((c) => ["Stage", "Panel", "Note", "TrackGrid"].includes(c));
   const choices = g.question?.options.map((label) => ({ label, run: () => void actions.ask(label) }));
   set({
-    panel: g.panel,
+    panel: covers ? null : g.panel,
     who: null,
     panelKey: s.panelKey + 1,
     ...(apart ? { tracks: true } : moved ? { tracks: false } : {}),
@@ -1026,7 +1057,10 @@ function settle(
                 }
               : {}),
           }
-        : null,
+        : // A panel with nothing to say still has to own up to who answered.
+          source === "rules" && more.note
+          ? { text: more.note, tone: "info" }
+          : null,
   });
   if (moved)
     void recordable(next).then((ok) => {
@@ -1048,10 +1082,9 @@ async function generate(request: string) {
     t0 = performance.now();
   // Stand-ins become real names again here, after the answer has arrived.
   const real = (p: string) =>
-    p.replace(/\bSource (\d+)\b/g, (m, n: string) => {
-      const i = Number(n) - 1;
-      return ctx.sources[i]?.label === m ? JSON.stringify(shown[i]!.name).slice(1, -1) : m;
-    });
+    unalias(p, (n) =>
+      ctx.sources[n - 1]?.label === `Source ${n}` ? JSON.stringify(shown[n - 1]!.name).slice(1, -1) : null,
+    );
   const rules = (note: string | null, problems: string[] = []) =>
     void settle(program(answerByRules(request, scene())), "rules", request, { note, problems });
   const replay = s.mode === "fixture" ? replayFor(request, s.snapshot!.configHash) : null;

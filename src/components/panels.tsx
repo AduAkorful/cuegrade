@@ -1,27 +1,39 @@
 "use client";
 /** The controls a panel can be made of. Facts and numbers always come from the store, never from generated text. */
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import type { Receipt, Tone, TrackNo } from "@/domain/schemas";
 import { checkConfiguration } from "@/engine/routes";
-import { compareLevel, gainRoom, levelOf } from "@/engine/sound";
+import { compareLevel, gainRoom, isVoice, levelOf } from "@/engine/sound";
 import { wantOf } from "@/engine/wishes";
+import {
+  CATALOG,
+  STRENGTHS,
+  filterFor,
+  settingOf,
+  strengthOf,
+  type EffectChoice,
+  type EffectId,
+  type SettingId,
+  type Strength,
+} from "@/engine/effects";
 import type { MonitorChoice } from "@/engine/planner";
 import { actions, useStore, useView } from "@/state/store";
 import { player, preview, usePlayer, usePreview } from "@/state/player";
 import { cx } from "./ui";
-import { dB, describe, fixFor, instruct, signed, type View } from "@/state/view";
+import { dB, describe, fixFor, instruct, signed, soundOps, type View } from "@/state/view";
 
 /** Positions of the sound sliders in the open panel. Nothing here has been sent to OBS. */
 interface Draft {
   gainDb?: number;
   tone?: Tone;
+  effects?: Partial<Record<EffectId, EffectChoice>>;
+  settings?: Partial<Record<SettingId, number>>;
 }
 export const useDraft = create<Record<string, Draft>>(() => ({}));
 const edit = (id: string, d: Draft) => {
   useDraft.setState((s) => ({ [id]: { ...s[id], ...d } }));
-  const x = useDraft.getState()[id]!;
-  preview.set(change(x));
+  preview.set(change(useDraft.getState()[id]!));
 };
 const drop = (id: string, k: keyof Draft) =>
   useDraft.setState((s) => {
@@ -33,6 +45,16 @@ const change = (d: Draft) => ({
   low: d.tone?.low ?? 0,
   mid: d.tone?.mid ?? 0,
   high: d.tone?.high ?? 0,
+});
+const changeFor = (id: string, d: Draft, volumeDb: number) => ({
+  id,
+  ...(d.gainDb ? { volumeDb: Math.round((volumeDb + d.gainDb) * 10) / 10 } : {}),
+  ...(d.tone ? { tone: d.tone } : {}),
+  effects: Object.values(d.effects ?? {}),
+  settings: Object.entries(d.settings ?? {}).map(([k, value]) => ({
+    setting: k as SettingId,
+    value: value!,
+  })),
 });
 const nameIn = (v: View, id: string) => v.blocks.find((b) => b.id === id)?.name ?? "This source";
 
@@ -307,43 +329,268 @@ export function ToneControl({
     </>
   );
 }
+const LEVELS: Record<Strength, string> = { off: "Off", light: "Light", medium: "Medium", strong: "Strong" };
+/** A row of choices where exactly one is on. */
+function Choice<T extends string | number>({
+  label,
+  options,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  options: readonly (readonly [T, string])[];
+  value: T | null;
+  disabled: boolean;
+  onChange: (v: T) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="seg" disabled={disabled}>
+      <legend className="sr">{label}</legend>
+      {options.map(([v, text]) => (
+        <label key={v}>
+          <input type="radio" name={name} checked={value === v} onChange={() => onChange(v)} />
+          <span>{text}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+export function Effect({
+  id,
+  effect,
+  strength,
+  against,
+  streaming,
+}: {
+  id: string;
+  effect: EffectId;
+  strength: Strength;
+  against: string | null;
+  streaming: boolean;
+}) {
+  const v = useView(),
+    s = useStore(),
+    draft = useDraft((d) => d[id]?.effects?.[effect]),
+    b = v?.blocks.find((x) => x.id === id),
+    under = against ?? v?.blocks.find((x) => x.id !== id && isVoice(x.source))?.id ?? undefined;
+  useEffect(() => {
+    const put = (c: EffectChoice | undefined) =>
+      useDraft.setState((d) => {
+        const { [effect]: _, ...rest } = d[id]?.effects ?? {};
+        return { [id]: { ...d[id], effects: c ? { ...rest, [effect]: c } : rest } };
+      });
+    put({ effect, strength, ...(effect === "duck" && under ? { against: under } : {}) });
+    return () => put(undefined);
+  }, [id, effect, strength, under]);
+  if (!v || !b) return null;
+  const spec = CATALOG[effect],
+    now = strengthOf(b.source, effect),
+    have = filterFor(b.source, effect),
+    pick = draft ?? { effect, strength, against: under },
+    set = (c: Partial<EffectChoice>) =>
+      edit(id, { effects: { ...useDraft.getState()[id]?.effects, [effect]: { ...pick, ...c } } }),
+    theirs = have && have.name !== spec.name;
+  return (
+    <div className="fx">
+      <h3>
+        {spec.title} <em>{b.name}</em>
+      </h3>
+      <p>{spec.about}</p>
+      {effect === "duck" && (
+        <label className="under">
+          <span>Lowers while you hear</span>
+          <select
+            value={pick.against ?? ""}
+            disabled={streaming}
+            onChange={(e) => set({ against: e.target.value })}
+          >
+            {v.blocks
+              .filter((x) => x.id !== id)
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      <Choice
+        label={`${spec.title} strength on ${b.name}`}
+        options={
+          effect === "flip"
+            ? ([
+                ["off", "Off"],
+                ["medium", "On"],
+              ] as const)
+            : STRENGTHS.map((k) => [k, LEVELS[k]] as const)
+        }
+        value={pick.strength}
+        disabled={streaming || !!s.busy}
+        onChange={(strength) => set({ strength })}
+      />
+      {now !== "off" && (
+        <p className="now">
+          {theirs ? `You already have “${have.name}” here` : "Already on"}
+          {now === "custom" ? ", with your own settings." : ` at ${LEVELS[now].toLowerCase()}.`}
+        </p>
+      )}
+    </div>
+  );
+}
+const SETTING_TITLE: Record<SettingId, string> = {
+  mute: "Mute",
+  headphones: "Your headphones",
+  balance: "Left and right",
+  delay: "Delay",
+};
+export function Setting({
+  id,
+  setting,
+  value,
+  streaming,
+}: {
+  id: string;
+  setting: SettingId;
+  value: number;
+  streaming: boolean;
+}) {
+  const v = useView(),
+    s = useStore(),
+    draft = useDraft((d) => d[id]?.settings?.[setting]),
+    b = v?.blocks.find((x) => x.id === id);
+  useEffect(() => {
+    const put = (n: number | undefined) =>
+      useDraft.setState((d) => {
+        const { [setting]: _, ...rest } = d[id]?.settings ?? {};
+        return { [id]: { ...d[id], settings: n === undefined ? rest : { ...rest, [setting]: n } } };
+      });
+    put(value);
+    return () => put(undefined);
+  }, [id, setting, value]);
+  if (!v || !b) return null;
+  const n = draft ?? value,
+    was = settingOf(b.source, setting),
+    off = streaming || !!s.busy,
+    set = (x: number) => edit(id, { settings: { ...useDraft.getState()[id]?.settings, [setting]: x } }),
+    label = `${SETTING_TITLE[setting]} for ${b.name}`;
+  if (was === null) return <p>OBS didn’t say how this is set on {b.name}.</p>;
+  return (
+    <div className="fx">
+      <h3>
+        {SETTING_TITLE[setting]} <em>{b.name}</em>
+      </h3>
+      {setting === "mute" ? (
+        <Choice
+          label={label}
+          options={[
+            [0, "Sound on"],
+            [1, "Muted"],
+          ]}
+          value={n >= 1 ? 1 : 0}
+          disabled={off}
+          onChange={set}
+        />
+      ) : setting === "headphones" ? (
+        <Choice
+          label={label}
+          options={[
+            [0, "Recording only"],
+            [1, "Both"],
+            [2, "Headphones only"],
+          ]}
+          value={n}
+          disabled={off}
+          onChange={set}
+        />
+      ) : setting === "balance" ? (
+        <Slider label="Left to right" value={n} min={-100} max={100} disabled={off} onChange={set} />
+      ) : (
+        <>
+          <p>Holds this source back, to line it up with a camera or a second microphone.</p>
+          <label className="ms">
+            <span>Milliseconds</span>
+            <input
+              type="number"
+              min={-950}
+              max={20000}
+              value={n}
+              disabled={off}
+              onChange={(e) => set(Number(e.target.value))}
+            />
+          </label>
+        </>
+      )}
+    </div>
+  );
+}
 /** Shown once under a panel that has sound sliders, so a level and a tone go to OBS as one change. */
 export function SoundButtons({ about }: { about: string | null }) {
   const s = useStore(),
     v = useView(),
     all = useDraft(),
     p = usePreview(),
-    ids = Object.keys(all).filter((id) => all[id]!.gainDb !== undefined || all[id]!.tone);
+    ids = Object.keys(all).filter((id) => {
+      const d = all[id]!;
+      return (
+        d.gainDb !== undefined ||
+        d.tone ||
+        Object.keys(d.effects ?? {}).length ||
+        Object.keys(d.settings ?? {}).length
+      );
+    });
+  const [open, setOpen] = useState(false);
   if (!v || !ids.length) return null;
   const id = about && ids.includes(about) ? about : ids[0]!,
     d = all[id]!,
     c = clip(v.latest, id, v.mix),
     name = nameIn(v, id),
     old = (x: string) => v.blocks.find((b) => b.id === x)!.source.volumeDb ?? 0,
-    wait = !!s.busy || s.gen.status === "working";
-  const label = d.tone ? "Use this sound" : (d.gainDb ?? 0) < 0 ? `Turn ${name} down` : `Turn ${name} up`,
-    same = !d.tone && !d.gainDb;
+    wait = !!s.busy || s.gen.status === "working",
+    changes = ids.map((x) => changeFor(x, all[x]!, old(x))),
+    ops = soundOps(
+      v.blocks.map((b) => b.source),
+      changes,
+    ),
+    // Level and tone can be played here before they're written. OBS's filters can only be heard from a new recording.
+    only = ids.every((x) => !all[x]!.effects && !all[x]!.settings);
+  const label = !only
+      ? "Apply in OBS"
+      : d.tone
+        ? "Use this sound"
+        : (d.gainDb ?? 0) < 0
+          ? `Turn ${name} down`
+          : `Turn ${name} up`,
+    same = !ops.length;
   return (
     <>
+      {!only &&
+        (ops.length ? (
+          <ul className="ops">
+            {ops.map((o, i) => (
+              <li key={i}>
+                {s.mode === "imported"
+                  ? instruct(o, nameIn(v, o.sourceId))
+                  : describe(o, nameIn(v, o.sourceId))}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>OBS is already set this way.</p>
+        ))}
       <div className="bs">
         {s.mode === "imported" ? null : (
-          <button
-            className="b"
-            disabled={wait || same}
-            onClick={() =>
-              void actions.setSound(
-                ids.map((x) => ({
-                  id: x,
-                  ...(all[x]!.gainDb ? { volumeDb: Math.round((old(x) + all[x]!.gainDb!) * 10) / 10 } : {}),
-                  ...(all[x]!.tone ? { tone: all[x]!.tone } : {}),
-                })),
-              )
-            }
-          >
+          <button className="b" disabled={wait || same} onClick={() => void actions.setSound(changes)}>
             {label}
           </button>
         )}
-        {c && (
+        {!only && (
+          <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? "Done adjusting" : "Adjust"}
+          </button>
+        )}
+        {c && only && (
           <button
             className="b q"
             disabled={wait}

@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { HUES } from "@/engine/names";
+import { observed } from "@/engine/wishes";
 import { actions, session, useStore, useView } from "@/state/store";
 import { player, usePlayer } from "@/state/player";
 import { SAMPLES, sampleOf } from "@/state/sample";
-import { headline, type Block, type View } from "@/state/view";
+import { headline, type Block, type View, fixable } from "@/state/view";
 import { Dialogs } from "./dialogs";
 import { Picture } from "./picture";
 import { Talk } from "./talk";
@@ -27,7 +28,7 @@ function Wish({ v }: { v: View }) {
   const on = v.blocks.filter((b) => b.want === "in"),
     out = v.blocks.filter((b) => b.want === "out"),
     alone = v.solo.map((x) => v.blocks.find((b) => b.id === x.sourceId)?.name).filter(Boolean),
-    draft = s.assertions.length > 0 && s.assertions.every((a) => !a.confirmed && a.origin === "template");
+    draft = s.assertions.length > 0 && s.assertions.every(observed);
   if (!v.blocks.length) return <span>Add a source in OBS, then refresh.</span>;
   return (
     <span>
@@ -186,6 +187,18 @@ function Next({ v }: { v: View }) {
         Check a recording
       </button>
     );
+  if (s.mode === "live-obs" && !s.tracks && fixable(v).length)
+    return (
+      <button className="b" disabled={!!s.busy} onClick={() => void actions.fixAll()}>
+        {v.off.length === 1
+          ? "Fix it"
+          : fixable(v).length === v.off.length
+            ? "Fix all"
+            : `Fix ${fixable(v).length}`}{" "}
+        in OBS
+      </button>
+    );
+  if (!v.blocks.length) return null;
   if (v.off.length)
     return s.tracks ? (
       <button className="b" onClick={actions.toggleTracks}>

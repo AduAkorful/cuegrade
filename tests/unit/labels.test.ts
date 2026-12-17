@@ -1,10 +1,12 @@
+import { draftFrom } from "@/engine/wishes";
 import { describe, expect, it } from "vitest";
 import type { Snapshot } from "@/domain/schemas";
 import { configHash } from "@/domain/hash";
 import { freeName, labelled, type Labels } from "@/engine/labels";
-import { kindOf, named, unclear } from "@/engine/names";
+import { kindOf, named, spellOut, unclear } from "@/engine/names";
 import { isVoice } from "@/engine/sound";
-import { aliasIntent, buildContext } from "@/openui/context";
+import { aliasIntent, buildContext, unalias } from "@/openui/context";
+import { answerByRules } from "@/openui/standard";
 import { snap, src } from "../helpers";
 
 const S = {
@@ -83,5 +85,79 @@ describe("what the AI is told about labels", () => {
     expect(aliasIntent("Put dave on track 2, not Music", x, true)).toBe(
       "Put Source 2 on track 2, not Source 3",
     );
+  });
+});
+
+describe("what OBS happens to do is not a wish", () => {
+  const s = {
+    ...snap([
+      src("g", { name: "Guest", monitor: "only" }),
+      src("t", { name: "Talkback", tracks: { ...src("x").tracks, 1: false } }),
+    ]),
+    mode: "live-obs" as const,
+  };
+  const context = buildContext({
+    snapshot: s,
+    assertions: draftFrom(s, ["g", "t"]),
+    config: [],
+    latest: null,
+    hasBefore: false,
+    aliases: false,
+  });
+  it("so a guest left off by mistake isn't private, and a producer kept off still is", () =>
+    expect([...new Set(context.requirements.map((r) => r.sourceId))]).toEqual(["t"]));
+  it("so asking why offers to put them back", () => {
+    const a = answerByRules("why can't I hear my guest", {
+      snapshot: s,
+      ids: ["g", "t"],
+      assertions: draftFrom(s, ["g", "t"]),
+      latest: null,
+    });
+    expect(a.requirements?.map((r) => `${r.id}:${r.expectation}`)).toEqual(["g:t1:present"]);
+    expect(a.panel?.controls.map((c) => c[0])).toEqual(["Why", "FixRoute"]);
+  });
+});
+
+describe("a word from a name is enough", () => {
+  const s = snap(
+    ["Pulpit Mic", "Choir Mics", "Worship Keys", "Click Track", "Intro Jingle", "Guest 1", "Guest 2"].map(
+      (name) => src(name, { name }),
+    ),
+  );
+  const who = (text: string) => [...named(text, s.sources)];
+  it("to find the one source meant", () => {
+    expect(who("the choir isn't coming through")).toEqual(["Choir Mics"]);
+    expect(who("turn off the keyboard")).toEqual(["Worship Keys"]);
+    expect(who("mute the click and the jingle")).toEqual(["Click Track", "Intro Jingle"]);
+    expect(who("the pastor needs a track")).toEqual(["Pulpit Mic"]);
+  });
+  it("and it becomes the stand-in before it is sent", () =>
+    expect(aliasIntent("Keep the choir and the click out of the mix", s)).toBe(
+      "Keep the Source 2 and the Source 4 out of the mix",
+    ));
+  it("but ordinary and shared words are left alone", () => {
+    expect(aliasIntent("record the mic track in the main mix", s)).toBe(
+      "record the mic track in the main mix",
+    );
+    expect(who("the track")).toEqual([]);
+  });
+});
+
+describe("numbered names", () => {
+  it("writes a plural list out, only when those sources exist", () => {
+    const g = [{ name: "Guest 1" }, { name: "Guest 2" }];
+    expect(spellOut("only the host and guests 1 and 2", g)).toBe("only the host and Guest 1 and Guest 2");
+    expect(spellOut("put it on tracks 1 and 2", g)).toBe("put it on tracks 1 and 2");
+  });
+});
+
+describe("stand-ins in a reply", () => {
+  it("become names, one at a time, in lists and in ranges", () => {
+    const names = ["Host", "Guest", "Music", "Keys"],
+      back = (t: string) => unalias(t, (n) => names[n - 1] ?? null);
+    expect(back("Source 2 stays off.")).toBe("Guest stays off.");
+    expect(back("Sources 1, 2 and 3 should be in.")).toBe("Host, Guest and Music should be in.");
+    expect(back("Keep Sources 2–4 off track 2.")).toBe("Keep Guest, Music, Keys off track 2.");
+    expect(back("Source 9 and tracks 1 and 2")).toBe("Source 9 and tracks 1 and 2");
   });
 });

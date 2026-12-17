@@ -9,7 +9,7 @@ interface Kind {
 const KINDS: Kind[] = [
   {
     key: "crew",
-    name: /\b(talkback|producer|crew|director|intercom)\b/i,
+    name: /\b(talkback|producer|crew|director|intercom|click|metronome)\b/i,
     words: /\b(talkback|producers?|crew|director)\b/gi,
     hue: 3,
   },
@@ -27,7 +27,7 @@ const KINDS: Kind[] = [
   },
   {
     key: "music",
-    name: /\b(music|spotify|song|jingles?|soundtrack|bgm)\b/i,
+    name: /\b(music|spotify|song|jingles?|soundtrack|bgm|guitar|bass|keys|keyboard|piano|organ|drums?|synth|choir|band|backing|instrument)\b/i,
     words: /\b(music|songs?|soundtrack)\b/gi,
     hue: 2,
   },
@@ -39,7 +39,7 @@ const KINDS: Kind[] = [
   },
   {
     key: "voice",
-    name: /\b(mic\w*|host|voice|headset|me|narrat\w*)\b/i,
+    name: /\b(mic\w*|host|voice|headset|me|narrat\w*|vocals?|singer|pastor|preacher|pulpit|lectern|lapel|podium)\b/i,
     words: /\b(my (?:own )?(?:mic(?:rophone)?|voice)|mic|microphone|host|myself)\b/gi,
     hue: 0,
   },
@@ -90,6 +90,32 @@ export interface Mention {
   start: number;
   end: number;
   ids: string[];
+  /** Matched on the source's own name, in full or in part, rather than on a word for its kind. */
+  byName: boolean;
+}
+/** Words too ordinary to point at one source, even when only one name has them. */
+const PLAIN = new Set(
+  "mic mics microphone audio input output capture track source device sound video stream live record main mix desktop computer the and for with from channel system default line aux usb media new old left right".split(
+    " ",
+  ),
+);
+/** What people call a thing when its name in OBS says it another way. */
+const ALSO: Record<string, string[]> = {
+  keys: ["keyboard", "piano"],
+  keyboard: ["keys", "piano"],
+  vocals: ["singer", "singers"],
+  pulpit: ["pastor", "preacher"],
+};
+/** Single words of a name that point at exactly one source: "the choir" for "Choir Mics". */
+function partNames(sources: AudioSource[]) {
+  const found = new Map<string, Set<string>>();
+  for (const s of sources)
+    for (const w of s.name.toLowerCase().split(/[^\p{L}\p{N}]+/u)) {
+      if (w.length < 3 || PLAIN.has(w) || /^\d+$/.test(w)) continue;
+      for (const x of [w, w.endsWith("s") ? w.slice(0, -1) : `${w}s`, ...(ALSO[w] ?? [])])
+        found.set(x, (found.get(x) ?? new Set()).add(s.id));
+    }
+  return [...found].filter(([, ids]) => ids.size === 1).map(([word, ids]) => ({ word, id: [...ids][0]! }));
 }
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Every name a source goes by, its label and its name in OBS, longest first. */
@@ -98,21 +124,33 @@ export const namesOf = (sources: AudioSource[]) =>
     .flatMap((s) => [s.name, ...(s.obsName ? [s.obsName] : [])].map((name) => ({ name, id: s.id })))
     .filter((x) => x.name.trim())
     .sort((a, b) => b.name.length - a.name.length);
-/** Where a text names a source: its exact name first, then an everyday word for its kind. */
+/** "Guests 1 and 2" written out as "Guest 1 and Guest 2", when sources go by those names. */
+export const spellOut = (text: string, sources: Pick<AudioSource, "name">[]) =>
+  text.replace(
+    /\b(\p{L}+?)s (\d+(?:(?:\s*(?:,|and|&|et|y)\s*)\d+)+)/giu,
+    (whole, word: string, list: string) => {
+      const names = list.match(/\d+/g)!.map((n) => `${word} ${n}`),
+        found = names.map((x) => sources.find((s) => s.name.toLowerCase() === x.toLowerCase())?.name);
+      return found.every(Boolean) ? found.join(" and ") : whole;
+    },
+  );
+/** Where a text names a source: its exact name first, then a word from its name, then a word for its kind. */
 export function mentions(text: string, sources: AudioSource[]): Mention[] {
   const out: Mention[] = [],
     free = (a: number, b: number) => out.every((m) => b <= m.start || a >= m.end);
-  const take = (re: RegExp, ids: string[]) => {
+  const take = (re: RegExp, ids: string[], byName = true) => {
     for (const m of text.matchAll(re))
-      if (free(m.index, m.index + m[0].length)) out.push({ start: m.index, end: m.index + m[0].length, ids });
+      if (free(m.index, m.index + m[0].length))
+        out.push({ start: m.index, end: m.index + m[0].length, ids, byName });
   };
-  for (const { name, id } of namesOf(sources))
-    take(new RegExp(`(?<![\\p{L}\\p{N}])${esc(name)}(?![\\p{L}\\p{N}])`, "giu"), [id]);
+  const whole = (w: string) => new RegExp(`(?<![\\p{L}\\p{N}])${esc(w)}(?![\\p{L}\\p{N}])`, "giu");
+  for (const { name, id } of namesOf(sources)) take(whole(name), [id]);
+  for (const { word, id } of partNames(sources)) take(whole(word), [id]);
   for (const k of KINDS) {
     const all = sources.filter((s) => kindOf(s) === k),
       sure = all.filter((s) => clearKind(s) === k),
       ids = (sure.length ? sure : all).map((s) => s.id);
-    if (ids.length) take(k.words, ids);
+    if (ids.length) take(k.words, ids, false);
   }
   return out.sort((a, b) => a.start - b.start);
 }

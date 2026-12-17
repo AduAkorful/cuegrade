@@ -10,6 +10,15 @@ import type {
   Tone,
   TrackNo,
 } from "@/domain/schemas";
+import {
+  CATALOG,
+  EFFECTS,
+  ORDER,
+  effectOp,
+  settingOp,
+  type EffectChoice,
+  type SettingChoice,
+} from "@/engine/effects";
 import { contractHash, digest } from "@/domain/hash";
 import { huesFor, listed, type Hue } from "@/engine/names";
 import { planPatch, type MonitorChoice, type Unresolved } from "@/engine/planner";
@@ -52,7 +61,7 @@ export interface Block {
   looks: Partial<Record<TrackNo, Look>>;
   heard: Partial<Record<TrackNo, boolean>>;
   onMix: boolean;
-  sound: "level" | "tone" | null;
+  sound: "level" | "tone" | "filter" | null;
 }
 export interface View {
   mix: TrackNo;
@@ -78,14 +87,66 @@ export interface View {
 }
 
 export const toneKey = (t: Tone | null | undefined) => (t?.on ? `${t.low}/${t.mid}/${t.high}` : "none");
-const soundDiff = (a: AudioSource | undefined, b: AudioSource): "level" | "tone" | null =>
+const filterKey = (s: AudioSource) =>
+  digest(
+    (s.effects ?? [])
+      .filter((f) => f.on)
+      .map((f) => ({ kind: f.kind, settings: f.settings }))
+      .sort((x, y) => x.kind.localeCompare(y.kind)),
+  );
+const soundDiff = (a: AudioSource | undefined, b: AudioSource): "level" | "tone" | "filter" | null =>
   !a
     ? null
-    : toneKey(a.tone) !== toneKey(b.tone)
-      ? "tone"
-      : a.volumeDb !== null && b.volumeDb !== null && Math.abs(a.volumeDb - b.volumeDb) >= 0.1
-        ? "level"
-        : null;
+    : filterKey(a) !== filterKey(b) ||
+        (a.balance ?? 0.5) !== (b.balance ?? 0.5) ||
+        (a.sync ?? 0) !== (b.sync ?? 0)
+      ? "filter"
+      : toneKey(a.tone) !== toneKey(b.tone)
+        ? "tone"
+        : a.volumeDb !== null && b.volumeDb !== null && Math.abs(a.volumeDb - b.volumeDb) >= 0.1
+          ? "level"
+          : null;
+export interface SoundChange {
+  id: string;
+  volumeDb?: number;
+  tone?: Tone;
+  effects?: EffectChoice[];
+  settings?: SettingChoice[];
+}
+/** Sources one button can put right: there's something to write and nothing to ask first. */
+export const fixable = (v: View) => v.off.filter((b) => b.fix?.operations.length && !b.fix.choice);
+/** The one list of OBS changes a set of sliders means: what's shown before pressing is what gets written. */
+export function soundOps(sources: AudioSource[], changes: SoundChange[]): PatchOperation[] {
+  const ops = changes.flatMap(({ id, volumeDb, tone, effects = [], settings = [] }) => {
+    const x = sources.find((y) => y.id === id);
+    if (!x) return [];
+    const out: PatchOperation[] = [];
+    if (volumeDb !== undefined && x.volumeDb !== null && Math.abs(volumeDb - x.volumeDb) >= 0.1)
+      out.push({
+        field: "volume",
+        sourceId: id,
+        before: x.volumeDb,
+        after: volumeDb,
+        reason: `change ${x.name}'s level`,
+      });
+    if (tone && toneKey(tone) !== toneKey(x.tone))
+      out.push({
+        field: "tone",
+        sourceId: id,
+        before: x.tone ?? null,
+        after: tone,
+        reason: `change how ${x.name} sounds`,
+      });
+    return [
+      ...out,
+      ...effects.flatMap((c) => effectOp(x, c, sources) ?? []),
+      ...settings.flatMap((c) => settingOp(x, c) ?? []),
+    ];
+  });
+  // Filters are added one after another, so their order here is their order in OBS.
+  const rank = (o: PatchOperation) => (o.field === "filter" ? ORDER.indexOf(o.kind) : -1);
+  return ops.sort((a, b) => rank(a) - rank(b));
+}
 export const fixFor = (snap: Snapshot, assertions: Assertion[], id: string, choice?: MonitorChoice): Fix => {
   const p = planPatch(
     snap,
@@ -217,7 +278,7 @@ export function buildView(s: Input): View | null {
           : state === "unsure"
             ? "Couldn’t tell"
             : state === "pending"
-              ? sound === "tone"
+              ? sound === "tone" || sound === "filter"
                 ? "New sound, not checked yet"
                 : sound === "level"
                   ? `${gain ? "Louder" : "Quieter"}, not checked yet`
@@ -320,7 +381,9 @@ export function headline(
       ? sample.copy.leak
       : leak.length === 1
         ? `${leak[0]!.name} is in the mix.`
-        : `${listed(leak.map((b) => b.name))} are in the mix.`;
+        : leak.length > 3
+          ? `${leak.length} sources you want out are in the mix.`
+          : `${listed(leak.map((b) => b.name))} are in the mix.`;
   if (v.failed.length)
     return v.failed[0]!.want === "out"
       ? `${v.failed[0]!.name} still got in.`
@@ -352,6 +415,15 @@ export function describe(op: PatchOperation, name: string): string {
   if (op.field === "muted") return op.after ? `Mutes ${name}` : `Unmutes ${name}`;
   if (op.field === "monitor") return `Switches ${name} from ${MONITOR[op.before]} to ${MONITOR[op.after]}`;
   if (op.field === "volume") return `Moves ${name}’s volume from ${num(op.before)} to ${num(op.after)} dB`;
+  if (op.field === "filter") return describeFilter(op, name);
+  if (op.field === "balance") {
+    const at = Math.round((op.after - 0.5) * 200);
+    return at
+      ? `Moves ${name} ${Math.abs(at)}% to the ${at < 0 ? "left" : "right"}`
+      : `Centres ${name} between left and right`;
+  }
+  if (op.field === "sync")
+    return `Changes the sync offset on ${name} from ${num(op.before)} to ${num(op.after)} ms`;
   if (op.field === "tone")
     return op.after
       ? `${op.before ? "Changes the" : "Adds an"} equalizer on ${name}: low ${signed(op.after.low)}, mid ${signed(op.after.mid)}, high ${signed(op.after.high)}`
@@ -367,10 +439,33 @@ export function describe(op: PatchOperation, name: string): string {
     .filter(Boolean)
     .join(", ");
 }
+function describeFilter(op: Extract<PatchOperation, { field: "filter" }>, name: string) {
+  const id = EFFECTS.find(
+      (e) =>
+        CATALOG[e].kind === op.kind &&
+        (op.kind !== "compressor_filter" ||
+          (e === "duck") ===
+            (String((op.after ?? op.before)?.settings.sidechain_source ?? "none") !== "none")),
+    ),
+    spec = CATALOG[id ?? "noise"],
+    // Say when it's the person's own filter being touched.
+    what = op.name === spec.name ? `a ${spec.obs} filter` : `your “${op.name}” filter`;
+  if (!op.after) return `Removes Cuegrade’s ${spec.obs} filter from ${name}`;
+  if (!op.after.on) return `Switches off ${what.replace(/^a /, "the ")} on ${name}`;
+  const level = (["light", "medium", "strong"] as const).find((k) =>
+      Object.entries(spec.levels[k]).every(([key, v]) => op.after!.settings[key] === v),
+    ),
+    under = op.after.settings.sidechain_source,
+    how = [level && id !== "flip" ? level : null, under && under !== "none" ? `lowered by ${under}` : null]
+      .filter(Boolean)
+      .join(", ");
+  return `${op.before ? "Changes" : "Adds"} ${what} on ${name}${how ? ` (${how})` : ""}`;
+}
 /** The same change as an instruction, for setups a person has to fix in OBS themselves. */
 export const instruct = (op: PatchOperation, name: string) =>
   describe(op, name)
-    .replace(/^(Unmute|Mute|Switch|Move|Change|Add|Remove|Tick|Untick)e?s\b/, "$1")
+    .replace(/^Switches off/, "Switch off")
+    .replace(/^(Unmute|Mute|Switch|Move|Change|Add|Remove|Centre|Tick|Untick)(?:e?s)?\b/, "$1")
     .replace(/, unticks (?=tracks? \d)/, ", untick ");
 export const sameOps = (a: PatchOperation[], b: PatchOperation[]) =>
   digest(a.map(({ reason: _, ...x }) => x)) === digest(b.map(({ reason: _, ...x }) => x));
@@ -386,7 +481,14 @@ export function drift(then: Snapshot, now: Snapshot): string[] {
       if (digest(o.tracks) !== digest(n.tracks)) d.push("on different tracks");
       if (o.active !== n.active) d.push(n.active === "no" ? "not in this scene" : "back in the scene");
       const x = soundDiff(o, n);
-      if (x) d.push(x === "level" ? "at a different volume" : "with a different tone");
+      if (x)
+        d.push(
+          x === "level"
+            ? "at a different volume"
+            : x === "tone"
+              ? "with a different tone"
+              : "with different filters",
+        );
       return d.length ? [`${n.name} is now ${listed(d)}`] : [];
     })
     .concat(

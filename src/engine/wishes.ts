@@ -79,6 +79,8 @@ export function setWant(
 }
 export const setCell = (a: Assertion[], id: string, track: TrackNo, e: Expectation) =>
   replace(a, [make(id, track, e)]);
+/** Only read off OBS: nobody has asked for it or agreed to it yet. */
+export const observed = (a: Assertion) => a.origin === "template" && !a.confirmed;
 /** What OBS is set to do now, written as a contract for the person to agree with or change. A source is only left out when a known setting keeps it off; an export that doesn't mention something isn't proof. */
 export function draftFrom(snap: Snapshot, ids: string[]): Assertion[] {
   const all = recordedTracks(snap),

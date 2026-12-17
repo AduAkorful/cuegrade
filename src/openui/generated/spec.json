@@ -10,7 +10,7 @@
    "description": "One wish: this source must be present on, or absent from, this track. Never drawn as a control; it updates the sentence above the picture."
   },
   "Panel": {
-   "signature": "Panel(title: string, controls: (Why | FixRoute | Level | Tone | Listen | TrackGrid | Note)[], about?: string)",
+   "signature": "Panel(title: string, controls: (Why | FixRoute | Level | Tone | Effect | Setting | Listen | TrackGrid | Note)[], about?: string)",
    "description": "A small set of controls that opens inside one source's block, or across the picture when it covers several."
   },
   "Question": {
@@ -32,6 +32,14 @@
   "Tone": {
    "signature": "Tone(sourceId: string, low: number, mid: number, high: number)",
    "description": "Low, mid and high sliders for a source's tone in dB, with a live preview. The numbers are starting positions."
+  },
+  "Effect": {
+   "signature": "Effect(sourceId: string, effect: \"noise\" | \"gate\" | \"expander\" | \"compressor\" | \"duck\" | \"limiter\" | \"boost\" | \"lift\" | \"flip\", strength: \"off\" | \"light\" | \"medium\" | \"strong\", againstId?: string)",
+   "description": "One of OBS's own audio filters on a source, with Off, Light, Medium and Strong to choose from. noise: remove hiss, hum, fan noise. gate: silence between words. expander: gentler gate. compressor: even out loud and quiet. duck: lower this source while againstId talks. limiter: stop clipping and peaks. boost: louder than the fader allows. lift: raise quiet parts. flip: invert polarity."
+  },
+  "Setting": {
+   "signature": "Setting(sourceId: string, setting: \"mute\" | \"headphones\" | \"balance\" | \"delay\", value: number)",
+   "description": "A source setting in OBS. mute: value 0 sound on, 1 muted. headphones: 0 recording only, 1 both, 2 headphones only. balance: -100 left to 100 right, 0 centre. delay: sync offset in milliseconds, -950 to 20000."
   },
   "Listen": {
    "signature": "Listen(sourceId: string)",
@@ -69,6 +77,8 @@
    "components": [
     "Level",
     "Tone",
+    "Effect",
+    "Setting",
     "Listen"
    ]
   },
@@ -107,6 +117,12 @@
    "Tone": {
     "$ref": "#/$defs/Tone"
    },
+   "Effect": {
+    "$ref": "#/$defs/Effect"
+   },
+   "Setting": {
+    "$ref": "#/$defs/Setting"
+   },
    "Listen": {
     "$ref": "#/$defs/Listen"
    },
@@ -126,6 +142,8 @@
    "FixRoute",
    "Level",
    "Tone",
+   "Effect",
+   "Setting",
    "Listen",
    "TrackGrid",
    "Note"
@@ -241,6 +259,12 @@
          "$ref": "#/$defs/Tone"
         },
         {
+         "$ref": "#/$defs/Effect"
+        },
+        {
+         "$ref": "#/$defs/Setting"
+        },
+        {
          "$ref": "#/$defs/Listen"
         },
         {
@@ -335,6 +359,74 @@
     ],
     "additionalProperties": false,
     "description": "Low, mid and high sliders for a source's tone in dB, with a live preview. The numbers are starting positions."
+   },
+   "Effect": {
+    "type": "object",
+    "properties": {
+     "sourceId": {
+      "type": "string"
+     },
+     "effect": {
+      "type": "string",
+      "enum": [
+       "noise",
+       "gate",
+       "expander",
+       "compressor",
+       "duck",
+       "limiter",
+       "boost",
+       "lift",
+       "flip"
+      ]
+     },
+     "strength": {
+      "type": "string",
+      "enum": [
+       "off",
+       "light",
+       "medium",
+       "strong"
+      ]
+     },
+     "againstId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "sourceId",
+     "effect",
+     "strength"
+    ],
+    "additionalProperties": false,
+    "description": "One of OBS's own audio filters on a source, with Off, Light, Medium and Strong to choose from. noise: remove hiss, hum, fan noise. gate: silence between words. expander: gentler gate. compressor: even out loud and quiet. duck: lower this source while againstId talks. limiter: stop clipping and peaks. boost: louder than the fader allows. lift: raise quiet parts. flip: invert polarity."
+   },
+   "Setting": {
+    "type": "object",
+    "properties": {
+     "sourceId": {
+      "type": "string"
+     },
+     "setting": {
+      "type": "string",
+      "enum": [
+       "mute",
+       "headphones",
+       "balance",
+       "delay"
+      ]
+     },
+     "value": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "sourceId",
+     "setting",
+     "value"
+    ],
+    "additionalProperties": false,
+    "description": "A source setting in OBS. mute: value 0 sound on, 1 muted. headphones: 0 recording only, 1 both, 2 headphones only. balance: -100 left to 100 right, 0 centre. delay: sync offset in milliseconds, -950 to 20000."
    },
    "Listen": {
     "type": "object",

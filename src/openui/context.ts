@@ -9,9 +9,10 @@ import {
   type Receipt,
   type Snapshot,
 } from "@/domain/schemas";
-import { clearKind, namesOf } from "@/engine/names";
+import { EFFECTS, STRENGTHS, settingOf, strengthOf } from "@/engine/effects";
+import { clearKind, mentions } from "@/engine/names";
 import { recordedTracks } from "@/engine/routes";
-import { mixTrack } from "@/engine/wishes";
+import { mixTrack, observed } from "@/engine/wishes";
 
 /** The complete list of facts the model may see. Anything not named here is stripped by the server. */
 const Id = z.string().regex(/^[\w-]{1,64}$/);
@@ -32,12 +33,17 @@ export const GenContext = z.object({
         volumeDb: z.number().nullable(),
         tone: z.object({ low: z.number(), mid: z.number(), high: z.number() }).nullable(),
         heardAtDb: z.number().nullable(),
+        effects: z.array(z.object({ effect: z.enum(EFFECTS), strength: z.enum([...STRENGTHS, "custom"]) })),
+        balance: z.number().nullable(),
+        delayMs: z.number().nullable(),
       }),
     )
     .min(1)
     .max(LIMITS.sources),
   recordedTracks: z.array(TrackNo).nullable(),
   mixTrack: TrackNo,
+  /** The request before this one, so "it" and "bring that back" mean something. */
+  previous: z.string().max(LIMITS.intentChars).nullable(),
   requirements: z
     .array(z.object({ sourceId: Id, track: TrackNo, expectation: z.enum(["present", "absent"]) }))
     .max(LIMITS.assertions),
@@ -84,8 +90,24 @@ export interface ContextInput {
   latest: (Pick<Receipt, "checks" | "measurements"> & { current: boolean }) | null;
   hasBefore: boolean;
   aliases: boolean;
+  previous?: string | null;
 }
 
+/** Turns stand-ins back into names, including "Sources 1, 2 and 3" and "Sources 2–5". */
+export function unalias(text: string, nameOf: (n: number) => string | null): string {
+  const listed = text.replace(/\bSources (\d+(?:\s*(?:,|and|&|to|-|–)\s*\d+)+)/g, (_, list: string) =>
+    list
+      .replace(/(\d+)\s*(?:to|-|–)\s*(\d+)/g, (m, a: string, b: string) => {
+        const from = Number(a),
+          to = Number(b);
+        return to > from && to - from < LIMITS.sources
+          ? Array.from({ length: to - from + 1 }, (_, i) => from + i).join(", ")
+          : m;
+      })
+      .replace(/\d+/g, "Source $&"),
+  );
+  return listed.replace(/\bSource (\d+)\b/g, (m, n: string) => nameOf(Number(n)) ?? m);
+}
 export const aliasFor = (snap: Snapshot, id: string) =>
   `Source ${snap.sources.findIndex((s) => s.id === id) + 1}`;
 /** Stand-ins replace every name when the person wants that, and always replace a name they typed here. */
@@ -110,10 +132,25 @@ export function buildContext(i: ContextInput): GenContext {
       volumeDb: s.volumeDb,
       tone: s.tone?.on ? { low: s.tone.low, mid: s.tone.mid, high: s.tone.high } : null,
       heardAtDb: heard(s.id),
+      effects: EFFECTS.flatMap((effect) => {
+        const strength = strengthOf(s, effect);
+        return strength === "off" ? [] : [{ effect, strength }];
+      }),
+      balance: settingOf(s, "balance"),
+      delayMs: settingOf(s, "delay"),
     })),
     recordedTracks: i.snapshot.recording.selectedTracks ? recordedTracks(i.snapshot) : null,
     mixTrack: mix,
-    requirements: i.assertions.map(({ sourceId, track, expectation }) => ({ sourceId, track, expectation })),
+    previous: i.previous || null,
+    // What OBS merely happens to do isn't the person's wish: a guest left off by mistake must not read as private.
+    // A producer or call channel that is already kept off stays protected.
+    requirements: i.assertions
+      .filter((a) => {
+        if (!observed(a)) return true;
+        const x = i.snapshot.sources.find((s) => s.id === a.sourceId);
+        return a.expectation === "absent" && ["crew", "call"].includes((x && clearKind(x)?.key) || "");
+      })
+      .map(({ sourceId, track, expectation }) => ({ sourceId, track, expectation })),
     configurationIssues: i.config
       .filter((c) => c.verdict === "fail" || c.verdict === "unknown")
       .map((c) => ({
@@ -134,14 +171,10 @@ export function buildContext(i: ContextInput): GenContext {
     },
   };
 }
-/** Names the person wrote are swapped for the same stand-ins before anything leaves the machine. */
+/** Names the person wrote, in full or in part, are swapped for the same stand-ins before anything leaves the machine. */
 export function aliasIntent(intent: string, snap: Snapshot, aliases = true): string {
-  return namesOf(snap.sources.filter((s) => hidden(s, aliases))).reduce(
-    (t, { name, id }) =>
-      t.replace(
-        new RegExp(`(?<![\\w])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "gi"),
-        aliasFor(snap, id),
-      ),
-    intent,
-  );
+  const by = new Map(snap.sources.map((s) => [s.id, s]));
+  return mentions(intent, snap.sources)
+    .filter((m) => m.byName && hidden(by.get(m.ids[0]!)!, aliases))
+    .reduceRight((t, m) => t.slice(0, m.start) + aliasFor(snap, m.ids[0]!) + t.slice(m.end), intent);
 }

@@ -93,8 +93,8 @@ test("game stream: fix, hear it's quiet, level it, shape the tone", async ({ pag
 });
 test("plain requests work without a model, and say so", async ({ page }) => {
   await interview(page);
-  await say(page, "remove the background noise");
-  await expect(answer(page)).toContainText("can’t measure or remove noise");
+  await say(page, "add some reverb to my voice");
+  await expect(answer(page)).toContainText("OBS has no filter for echo or reverb");
   await say(page, "make it good");
   await expect(answer(page)).toContainText("I’m not sure what you want changed.");
   for (const b of await answer(page).getByRole("button").all())

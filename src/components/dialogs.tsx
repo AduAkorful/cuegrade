@@ -660,8 +660,8 @@ function About() {
         </li>
       </ol>
       <p className="low">
-        It tells you what is on a recording and how loud, not whether it’s good. It doesn’t check live streams
-        or remove noise, and it can’t tell voices apart when people talk over each other.
+        It tells you what is on a recording and how loud, not whether it’s good. It doesn’t check live
+        streams, and it can’t tell voices apart when people talk over each other.
       </p>
       <div className="box">
         <p>Recordings you check are kept in this browser only, with a listening copy of each track.</p>

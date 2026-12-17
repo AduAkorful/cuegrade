@@ -3,15 +3,18 @@
  * The output is ordinary OpenUI Lang, so it goes through the same parser, guard and renderer. The screen says when rules answered.
  */
 import type { Assertion, Receipt, Snapshot, TrackNo } from "@/domain/schemas";
+import { CATALOG, type EffectId, type SettingId, type Strength } from "@/engine/effects";
 import { kindOf, listed, mentions } from "@/engine/names";
-import { checkConfiguration, recordedTracks } from "@/engine/routes";
+import { checkConfiguration, recordedTracks, evaluateRoute } from "@/engine/routes";
 import { compareLevel, isVoice, levelOf, quietVoice } from "@/engine/sound";
-import { mixTrack, setWant, solos, wantOf } from "@/engine/wishes";
+import { mixTrack, setWant, solos, wantOf, observed } from "@/engine/wishes";
 
 export type Control =
   | ["Why" | "FixRoute" | "Listen", string]
   | ["Level", string, string]
   | ["Tone", string, number, number, number]
+  | ["Effect", string, EffectId, Strength, string?]
+  | ["Setting", string, SettingId, number]
   | ["TrackGrid", string[]]
   | ["Note", string];
 export interface Answer {
@@ -56,8 +59,21 @@ const TONES: [RegExp, [number, number, number]][] = [
 const LOUD = /\b(quiet\w*|loud\w*|volume|level\w*|balance\w*|drown\w*|turn .*(up|down)|too (low|soft))\b/,
   TONE =
     /\b(warm\w*|bass\w*|deep\w*|tone|eq|equali[sz]\w*|bright\w*|crisp\w*|harsh\w*|thin|tinny|muffled|boomy|muddy|dull|radio|sounds?|clearer)\b/;
-const NOISE =
-    /\b(noise|noisy|hiss\w*|hum|humming|echo\w*|reverb|background sound|click\w*|clip\w*|distort\w*)\b/,
+const NOT_IN_OBS = /\b(echo\w*|reverb\w*)\b/,
+  EFFECT_WORDS: [EffectId, RegExp][] = [
+    ["noise", /\b(noise|noisy|hiss\w*|hum|humming|buzz\w*|fans?|static|suppression)\b/],
+    ["gate", /\b(gate|keyboard (noise|clicks?)|breath\w*|background sounds?|between words)\b/],
+    ["expander", /\bexpander\b/],
+    ["duck", /\b(duck\w*|(lower|quieter|down|dip) .*\b(when|while)\b.*\b(talk|speak|sing)\w*)\b/],
+    ["limiter", /\b(limit\w*|clip\w*|distort\w*|peak\w*|blow\w* out)\b/],
+    ["compressor", /\b(compress\w*|even (out)?|uneven|consistent|shout\w*)\b/],
+    ["lift", /\b(whisper\w*|quiet parts?|soft parts?)\b/],
+    ["flip", /\b(polarity|phase|hollow)\b/],
+    ["boost", /\bboost\w*\b/],
+  ],
+  // "Remove the noise" turns noise removal on; only naming the filter itself turns it off.
+  OFF =
+    /\b(turn off|switch off|disable|take off|remove|get rid of|stop)\b.*\b(filter|removal|suppression|gate|expander|compress\w*|limiter|duck\w*)\b|\bstop (duck|gat|compress|limit)\w*/,
   WHY = /\b(why|where|what happened|can.?t (i )?hear|missing|silent)\b/,
   APART = /\b(own|separate\w*|alone|isolat\w*|each|individual\w*)\b/,
   MIXED = /\b(one mix|one track|together|mixed|full mix)\b/;
@@ -142,11 +158,23 @@ export function answerByRules(request: string, s: Scene): Answer {
   const voice = ids.find((id) => isVoice(src.find((x) => x.id === id)!)) ?? ids[0] ?? src.find(isVoice)?.id;
   if (WHY.test(t) && ids[0]) {
     const id = ids[0],
-      bad = checkConfiguration(
-        s.snapshot,
-        s.assertions.filter((a) => a.sourceId === id),
-      ).some((c) => c.verdict !== "pass");
+      mine = s.assertions.filter((a) => a.sourceId === id),
+      // Asking why is a wish of its own when all we have is what OBS happens to do: the opposite of that.
+      asking: Assertion[] = mine.every(observed)
+        ? [
+            {
+              id: `${id}:t${mix}`,
+              sourceId: id,
+              track: mix,
+              expectation: evaluateRoute(s.snapshot, id, mix).status === "yes" ? "absent" : "present",
+              origin: "user",
+              confirmed: false,
+            },
+          ]
+        : [],
+      bad = checkConfiguration(s.snapshot, asking.length ? asking : mine).some((c) => c.verdict !== "pass");
     return {
+      ...(asking.length ? { requirements: asking } : {}),
       panel: {
         title: bad ? `${N(id)} doesn’t match what you want` : `How ${N(id)} is set up`,
         about: id,
@@ -159,10 +187,53 @@ export function answerByRules(request: string, s: Scene): Answer {
       },
     };
   }
-  if (NOISE.test(t))
+  if (NOT_IN_OBS.test(t))
+    return { reply: "OBS has no filter for echo or reverb, so Cuegrade can’t change that." };
+  // Settings OBS keeps on the source itself.
+  const ms = /(-?\d+)\s*(ms\b|millisec)/.exec(t),
+    side = /\b(?:to|on) the (left|right)\b|\b(cent(?:re|er))\b/.exec(t),
+    mute = /\b(un)?mute\b/.exec(t);
+  if (ids[0] && (ms || side || mute)) {
+    const controls: Control[] = ids.map((id): Control =>
+      mute
+        ? ["Setting", id, "mute", mute[1] ? 0 : 1]
+        : ms
+          ? ["Setting", id, "delay", Number(ms[1])]
+          : ["Setting", id, "balance", side![1] === "left" ? -100 : side![1] === "right" ? 100 : 0],
+    );
     return {
-      reply: "Cuegrade can’t measure or remove noise, echo or distortion yet. It can change level and tone.",
+      panel: {
+        title: mute ? "Mute in OBS" : ms ? "Delay in OBS" : "Left and right",
+        ...(ids.length === 1 ? { about: ids[0] } : {}),
+        controls,
+      },
     };
+  }
+  const wanted = EFFECT_WORDS.filter(([, r]) => r.test(t)).map(([e]) => e);
+  if (wanted.length) {
+    const talker = src.find((x) => isVoice(x))?.id,
+      // Ducking lowers one thing under a voice; the other filters go on whatever is named, or the voice.
+      music =
+        ids.find((id) => !isVoice(src.find((x) => x.id === id)!)) ??
+        src.find((x) => kindOf(x)?.key === "music")?.id,
+      // "Remove the noise and add a gate" is two wishes; each part says on or off for itself.
+      parts = t.split(/[,.;]|\band\b|\bbut\b/),
+      controls: Control[] = wanted.flatMap((e): Control[] => {
+        const id = e === "duck" ? music : voice,
+          words = EFFECT_WORDS.find(([x]) => x === e)![1],
+          strength = OFF.test(parts.find((x) => words.test(x)) ?? t) ? "off" : "medium";
+        if (!id || (e === "duck" && !talker)) return [];
+        return [e === "duck" ? ["Effect", id, e, strength, talker!] : ["Effect", id, e, strength]];
+      });
+    if (controls.length)
+      return {
+        panel: {
+          title: wanted.length > 1 ? "Cleaning up the sound" : CATALOG[wanted[0]!].title,
+          ...(new Set(controls.map((c) => c[1])).size === 1 ? { about: controls[0]![1] as string } : {}),
+          controls,
+        },
+      };
+  }
   if (LOUD.test(t) && voice) {
     const me = src.find((x) => x.id === voice)!,
       against =

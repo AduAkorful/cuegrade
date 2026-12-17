@@ -2,6 +2,7 @@
 import { createLibrary, defineComponent, useIsStreaming } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import * as P from "@/components/panels";
+import { EFFECTS, SETTINGS, STRENGTHS } from "@/engine/effects";
 
 const track = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]);
 const source = z.string().describe("A source ID from CONTEXT"),
@@ -55,6 +56,44 @@ const Tone = defineComponent({
     );
   },
 });
+const Effect = defineComponent({
+  name: "Effect",
+  description:
+    "One of OBS's own audio filters on a source, with Off, Light, Medium and Strong to choose from. noise: remove hiss, hum, fan noise. gate: silence between words. expander: gentler gate. compressor: even out loud and quiet. duck: lower this source while againstId talks. limiter: stop clipping and peaks. boost: louder than the fader allows. lift: raise quiet parts. flip: invert polarity.",
+  props: z.object({
+    sourceId: source,
+    effect: z.enum(EFFECTS),
+    strength: z.enum(STRENGTHS),
+    againstId: source.optional().describe("Only for duck: whose voice lowers this source"),
+  }),
+  component: function C({ props }) {
+    return (
+      <P.Effect
+        id={props.sourceId}
+        effect={props.effect}
+        strength={props.strength}
+        against={props.againstId ?? null}
+        streaming={useIsStreaming()}
+      />
+    );
+  },
+});
+const Setting = defineComponent({
+  name: "Setting",
+  description:
+    "A source setting in OBS. mute: value 0 sound on, 1 muted. headphones: 0 recording only, 1 both, 2 headphones only. balance: -100 left to 100 right, 0 centre. delay: sync offset in milliseconds, -950 to 20000.",
+  props: z.object({ sourceId: source, setting: z.enum(SETTINGS), value: z.number() }),
+  component: function C({ props }) {
+    return (
+      <P.Setting
+        id={props.sourceId}
+        setting={props.setting}
+        value={props.value}
+        streaming={useIsStreaming()}
+      />
+    );
+  },
+});
 const Listen = defineComponent({
   name: "Listen",
   description: "Plays this source's part of the latest recording, and the one before it when there is one.",
@@ -76,7 +115,7 @@ const Note = defineComponent({
   props: z.object({ text: z.string() }),
   component: ({ props }) => <p>{props.text}</p>,
 });
-const controls = [Why, FixRoute, Level, Tone, Listen, TrackGrid, Note];
+const controls = [Why, FixRoute, Level, Tone, Effect, Setting, Listen, TrackGrid, Note];
 const control = z.union(controls.map((c) => c.ref) as unknown as [typeof Note.ref, ...(typeof Note.ref)[]]);
 const Panel = defineComponent({
   name: "Panel",
@@ -117,7 +156,7 @@ export const library = createLibrary({
   componentGroups: [
     { name: "Answer", components: ["Stage", "Requirement", "Panel", "Question"] },
     { name: "Who is recorded", components: ["Why", "FixRoute", "TrackGrid"] },
-    { name: "Sound", components: ["Level", "Tone", "Listen"] },
+    { name: "Sound", components: ["Level", "Tone", "Effect", "Setting", "Listen"] },
     { name: "Words", components: ["Note"] },
   ],
 });

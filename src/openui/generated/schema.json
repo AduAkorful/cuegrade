@@ -26,6 +26,12 @@
   "Tone": {
    "$ref": "#/$defs/Tone"
   },
+  "Effect": {
+   "$ref": "#/$defs/Effect"
+  },
+  "Setting": {
+   "$ref": "#/$defs/Setting"
+  },
   "Listen": {
    "$ref": "#/$defs/Listen"
   },
@@ -45,6 +51,8 @@
   "FixRoute",
   "Level",
   "Tone",
+  "Effect",
+  "Setting",
   "Listen",
   "TrackGrid",
   "Note"
@@ -160,6 +168,12 @@
         "$ref": "#/$defs/Tone"
        },
        {
+        "$ref": "#/$defs/Effect"
+       },
+       {
+        "$ref": "#/$defs/Setting"
+       },
+       {
         "$ref": "#/$defs/Listen"
        },
        {
@@ -254,6 +268,74 @@
    ],
    "additionalProperties": false,
    "description": "Low, mid and high sliders for a source's tone in dB, with a live preview. The numbers are starting positions."
+  },
+  "Effect": {
+   "type": "object",
+   "properties": {
+    "sourceId": {
+     "type": "string"
+    },
+    "effect": {
+     "type": "string",
+     "enum": [
+      "noise",
+      "gate",
+      "expander",
+      "compressor",
+      "duck",
+      "limiter",
+      "boost",
+      "lift",
+      "flip"
+     ]
+    },
+    "strength": {
+     "type": "string",
+     "enum": [
+      "off",
+      "light",
+      "medium",
+      "strong"
+     ]
+    },
+    "againstId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "sourceId",
+    "effect",
+    "strength"
+   ],
+   "additionalProperties": false,
+   "description": "One of OBS's own audio filters on a source, with Off, Light, Medium and Strong to choose from. noise: remove hiss, hum, fan noise. gate: silence between words. expander: gentler gate. compressor: even out loud and quiet. duck: lower this source while againstId talks. limiter: stop clipping and peaks. boost: louder than the fader allows. lift: raise quiet parts. flip: invert polarity."
+  },
+  "Setting": {
+   "type": "object",
+   "properties": {
+    "sourceId": {
+     "type": "string"
+    },
+    "setting": {
+     "type": "string",
+     "enum": [
+      "mute",
+      "headphones",
+      "balance",
+      "delay"
+     ]
+    },
+    "value": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "sourceId",
+    "setting",
+    "value"
+   ],
+   "additionalProperties": false,
+   "description": "A source setting in OBS. mute: value 0 sound on, 1 muted. headphones: 0 recording only, 1 both, 2 headphones only. balance: -100 left to 100 right, 0 centre. delay: sync offset in milliseconds, -950 to 20000."
   },
   "Listen": {
    "type": "object",

@@ -70,9 +70,13 @@ export function guard(
     add("Query and Mutation aren't available.");
   const ids = new Map(ctx.sources.map((s) => [s.id, s])),
     seen = new Map<string, string>();
+  // Private means kept out of the full mix and wanted nowhere. Being kept off another person's own track isn't that.
   const keptOut = (id: string) => {
     const r = ctx.requirements.filter((x) => x.sourceId === id);
-    return r.length > 0 && r.every((x) => x.expectation === "absent");
+    return (
+      r.some((x) => x.track === ctx.mixTrack && x.expectation === "absent") &&
+      r.every((x) => x.expectation === "absent")
+    );
   };
   let nodes = 0;
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -115,6 +119,11 @@ export function guard(
     if (depth > MAX_DEPTH) return add("The layout is nested too deeply.");
     for (const s of [p.sourceId, p.againstId, p.about, ...(Array.isArray(p.sourceIds) ? p.sourceIds : [])])
       if (typeof s === "string" && !ids.has(s)) add(`${n.typeName} uses unknown source "${s}".`);
+    if (n.typeName === "Effect" && p.effect === "duck" && p.strength !== "off") {
+      if (typeof p.againstId !== "string")
+        add("Effect duck needs againstId: whose voice lowers this source.");
+      else if (p.againstId === p.sourceId) add("A source can't be ducked under itself.");
+    }
     if (n.typeName === "Level" || n.typeName === "Listen")
       for (const s of [p.sourceId, p.againstId])
         if (typeof s === "string" && ids.has(s) && ids.get(s)!.heardAtDb === null)
