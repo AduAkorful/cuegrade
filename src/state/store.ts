@@ -12,6 +12,7 @@ import type {
 } from "@/domain/schemas";
 import { contractHash } from "@/domain/hash";
 import { AppError } from "@/domain/errors";
+import { DEMO } from "@/demo";
 import { applyOperations, checkConfiguration } from "@/engine/routes";
 import { draftFrom, mergeWishes, mixTrack, observed, setCell, setWant, solos, wantOf } from "@/engine/wishes";
 import type { MonitorChoice } from "@/engine/planner";
@@ -1121,7 +1122,12 @@ async function generate(request: string) {
     void settle(program(answerByRules(request, scene())), "rules", request, { note, problems });
   const replay = s.mode === "fixture" ? replayFor(request, s.snapshot!.configHash) : null;
   if (replay && settle(replay.program, "replay", request, { model: replay.model, ms: replay.ms })) return;
-  if (!s.caps?.model) return rules("No AI model is set up on this copy, so simple rules matched your words.");
+  if (!s.caps?.model)
+    return rules(
+      DEMO
+        ? "This online demo doesn’t call the AI, so simple rules matched your words. Run Cuegrade on your computer with a key for live answers."
+        : "No AI model is set up on this copy, so simple rules matched your words.",
+    );
   let repair: { program: string; problems: string[] } | undefined;
   set({ gen: { ...noGen, status: "working", request, source: "live", sent: ctx } });
   for (let attempt = 0; attempt < 2; attempt++) {

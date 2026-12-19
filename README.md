@@ -8,6 +8,25 @@ _The proof screen, running against a disposable OBS. Each block lights up only i
 
 [Watch the 76-second demo](https://youtu.be/1YqWCc2Ofa0). It is one real run: the real model, a real OBS, and the sound you hear comes out of OBS and the app as it happens. The sources are sound files and the DJ is an AI voice.
 
+## Try it in two minutes
+
+You don't need OBS or a key. Open the online demo at **https://cuegrade-rho.vercel.app**, or run the three commands under [Quick start](#quick-start) and open http://127.0.0.1:4310, then pick a sample. The answers in the samples are real model output, recorded against a real OBS.
+
+The online demo doesn't call the AI or connect to an OBS. Anything the samples have no recorded answer for is matched by simple rules. To use your own OBS and live answers, run it on your computer.
+
+**An interview**, where the guest was never recorded:
+
+1. Type "Why is Guest missing?". You get the reason and the fix. Press **Put Guest back**.
+2. Talkback is on the recording too. Press **Take it off**, then **Record a check**. Guest lights up only because the file now has their sound.
+3. Type "Make Host sound warmer". Host takes over the screen and draws the tone curve it would add. **Hear it** plays the change before anything is written.
+
+**A game stream**, where the game has no sound and a private call is in the mix:
+
+1. Press **Put Game back**, then **Take it off** for Discord, then **Record a check**.
+2. The check finds Mic 12 dB under Game. Press **Level it** to see both levels side by side and the 12 dB it would add.
+
+Each request gets its own screen: a grid, a curve or level bars, depending on what you asked. Requests the samples have no recorded answer for are matched by simple rules, and the app says so.
+
 ## The problem
 
 In OBS a guest can sound perfect in your headphones and never reach the recording. What decides it is spread across mute, monitoring and recording tracks, so you usually find out afterwards. The same goes for the work you would otherwise click through OBS to do: removing a fan, ducking music under your voice, keeping a private channel off the file.
@@ -23,9 +42,9 @@ You type into one box. For example:
 
 Cuegrade shows the exact change in plain words with one button, writes it to OBS, reads it back, and lets you undo it. The level bars on every block are OBS's own meters, so a mute, a filter or a volume change shows as it happens. Then **Record a check** plays each source alone while OBS records, opens the file, and lights up only the sources that are really in it.
 
-![A request applied: a compressor with sidechain ducking was added to Decks, and Cuegrade read it back from OBS](docs/fix.jpg)
+![Cuegrade answering "make Host sound warmer": the Host block fills the screen with the tone curve it would add, and the other sources step back to strips](docs/fix.jpg)
 
-_A change applied and read back from OBS. The line under the blocks says exactly what was written, and **Undo** puts it back._
+_A request answered on its own screen. The source it changes takes the room and shows the change; **Hear it** plays it before anything is written to OBS._
 
 ## Quick start
 
@@ -98,7 +117,7 @@ Things OBS can't do are said plainly and left alone: reverb and echo, editing, v
 
 **2. Ask.** Your words go to the model with a small, allowlisted summary of the setup. Source names are replaced with "Source 1", "Source 2" unless you choose otherwise, and the app tells you what is sent before the first request (`src/openui/context.ts`, `src/server/provider.ts`).
 
-**3. Draw.** The model replies with a short [OpenUI Lang](https://www.openui.com) program. The official renderer draws it in the picture using the components in `src/openui/library.tsx`: a track grid with one question, a level slider, a tone control, a preview of the filters to add, or a reason a guest is missing. The screen is different for each request.
+**3. Draw.** The model replies with a short [OpenUI Lang](https://www.openui.com) program. The official renderer draws it in the picture using the components in `src/openui/library.tsx`: a track grid with one question, level bars, a tone curve, a preview of the filters to add, or a reason a guest is missing. The screen is different for each request.
 
 **4. Check.** Every program is validated before anything is drawn (`src/openui/guard.ts`): sources that don't exist, contradictions and out-of-range values are rejected, and a bad one gets one repair attempt. The model only chooses controls and starting values. It never supplies a measurement or a verdict, and it cannot change OBS.
 
@@ -108,7 +127,7 @@ Things OBS can't do are said plainly and left alone: reverb and echo, editing, v
 
 ### Where OpenUI comes in
 
-OpenUI is the interface. A fixed screen would have to guess the problem in advance. Here the screen is built for the request: the same app shows a track grid for a missing guest, a slider for a quiet mic, and a preview of a compressor for ducking. The component library, its JSON schema and the system prompt are all generated from one definition (`pnpm openui:spec`), and the validator checks against that schema, so the model can only reach controls that exist.
+OpenUI is the interface. A fixed screen would have to guess the problem in advance. Here the screen is built for the request: the same app shows a track grid for a missing guest, level bars for a quiet mic, and a preview of a compressor for ducking. The component library, its JSON schema and the system prompt are all generated from one definition (`pnpm openui:spec`), and the validator checks against that schema, so the model can only reach controls that exist.
 
 ### Layout
 

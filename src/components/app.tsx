@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { DEMO, RUN_LOCALLY } from "@/demo";
 import { HUES } from "@/engine/names";
 import { observed } from "@/engine/wishes";
 import { actions, session, useStore, useView } from "@/state/store";
@@ -271,10 +272,14 @@ function Start() {
           {[0, 1, 2, 3].map((i) => (
             <i key={i} aria-hidden="true" />
           ))}
-          <span className="b">Connect OBS</span>
+          <span className="b">{DEMO ? "Use my OBS" : "Connect OBS"}</span>
         </button>
         <span>
-          <strong>My own OBS</strong>A block for each of your sources. Or{" "}
+          <strong>My own OBS</strong>
+          {DEMO
+            ? "Run Cuegrade on your computer to check your own setup."
+            : "A block for each of your sources."}{" "}
+          Or{" "}
           <button className="link" onClick={() => actions.open("import")}>
             import a setup
           </button>
@@ -383,9 +388,19 @@ export function App() {
           <span className="brand">cuegrade.</span>
           <nav className="src">
             {open ? (
-              <button className="link" onClick={() => actions.open("about")}>
-                How it works
-              </button>
+              <>
+                {DEMO && (
+                  <span className="sx">
+                    Online demo with recorded samples.{" "}
+                    <a className="link" href={RUN_LOCALLY} target="_blank" rel="noreferrer">
+                      Run it yourself
+                    </a>
+                  </span>
+                )}
+                <button className="link" onClick={() => actions.open("about")}>
+                  How it works
+                </button>
+              </>
             ) : (
               <>
                 {s.replay ? (
