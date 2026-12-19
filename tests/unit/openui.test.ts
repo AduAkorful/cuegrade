@@ -8,7 +8,7 @@ import replays from "../../fixtures/generated/index.json";
 import schema from "@/openui/generated/schema.json";
 import { checkConfiguration } from "@/engine/routes";
 import { alignTime, comparable } from "@/proof/align";
-import { SAMPLES, sampleContract, sampleOrder, type Replay } from "@/state/sample";
+import { SAMPLES, replayFor, sampleContract, sampleOrder, type Replay } from "@/state/sample";
 import { receiptMarkdown } from "@/state/export";
 import { captured, snap, src, want } from "../helpers";
 
@@ -288,5 +288,15 @@ describe("kept-out sources", () => {
         }
       }
     expect(n).toBe(replays.length);
+  });
+  it("finds a recorded answer whatever the case, punctuation or spacing, but only for the same setup", () => {
+    const r = (replays as Replay[]).find((x) => x.intent === "Make Host sound warmer")!;
+    for (const typed of ["make host sound warmer", "  Make Host  sound warmer! ", "MAKE HOST SOUND WARMER."])
+      expect(replayFor(typed, r.configHash)?.program, typed).toBe(r.program);
+    expect(replayFor("Make Host sound warmer please", r.configHash)).toBeNull();
+    expect(replayFor("Make Host sound warmer", "another-setup")).toBeNull();
+    const why = (replays as Replay[]).find((x) => x.intent === "Why is Guest missing?")!;
+    expect(replayFor("why’s guest missing", why.configHash)).toBeNull();
+    expect(replayFor("why is Guest missing", why.configHash)?.program).toBe(why.program);
   });
 });

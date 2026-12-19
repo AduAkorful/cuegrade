@@ -1,0 +1,1 @@
+Cuegrade answering a request on its own screen: Host takes the room and shows a warmer tone curve, before anything changes in OBS.

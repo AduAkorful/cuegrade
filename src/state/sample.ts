@@ -155,6 +155,16 @@ export interface Replay {
   capturedAt: string;
   ms: number;
 }
+/** Case, punctuation and spacing don't change what was asked. */
+const words = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/[‘’`]/g, "'")
+    .replace(/[^\p{L}\p{N}']+/gu, " ")
+    .trim();
 /** Only real model output recorded by scripts/capture-generated.ts, matched to the same words and the same settings. */
 export const replayFor = (intent: string, hash: string) =>
-  (replays as Replay[]).find((r) => r.intent === intent && r.configHash === hash) ?? null;
+  (replays as Replay[]).find((r) => r.configHash === hash && words(r.intent) === words(intent)) ?? null;
+/** The requests that have a recorded answer for this exact setup. */
+export const recordedFor = (hash: string) =>
+  (replays as Replay[]).filter((r) => r.configHash === hash).map((r) => r.intent);

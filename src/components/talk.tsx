@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { AudioSource } from "@/domain/schemas";
 import { huesFor, mentions } from "@/engine/names";
 import { ideas } from "@/openui/standard";
+import { recordedFor } from "@/state/sample";
 import { actions, currentScene, useStore, useView } from "@/state/store";
 import { Icon, cx } from "./ui";
 
@@ -15,6 +16,7 @@ const FIRST = [
   "Gameplay with my mic, but not my Discord call",
   "My mic is too quiet next to the game",
 ];
+const SHOWS = [/^Why is/, /sound warmer$/, /too quiet$/];
 /** One box for everything. Names light up as they are typed, in the colour of their block. */
 export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
   const s = useStore(),
@@ -22,7 +24,8 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
     box = useRef<HTMLTextAreaElement>(null),
     root = useRef<HTMLDivElement>(null),
     [text, setText] = useState(""),
-    [focus, setFocus] = useState(false);
+    [focus, setFocus] = useState(false),
+    [seen, setSeen] = useState<unknown>(null);
   const sources = v?.blocks.map((b) => b.source) ?? USUAL,
     hue = huesFor(sources),
     busy = s.gen.status === "working",
@@ -53,9 +56,25 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
     at = m.end;
   }
   parts.push(text.slice(at));
+  // In a sample, requests with a recorded model answer for exactly this setup come first, the most visual
+  // leading, and the box names the best of them.
+  const sample = s.mode === "fixture" && !!s.snapshot,
+    recorded = sample ? recordedFor(s.snapshot!.configHash) : [],
+    ranked = [...new Set([...SHOWS.flatMap((x) => recorded.filter((t) => x.test(t))), ...recorded])],
+    all = !v ? FIRST : focus ? [...new Set([...ranked, ...ideas(currentScene())])].slice(0, 4) : [],
+    hint = ranked.find((t) => SHOWS.some((x) => x.test(t)));
   // While a block is waiting for its button, ideas would sit on top of that button.
+  // A plain note that was already there when you clicked into the box steps aside, and is back when you
+  // leave it. An answer that arrives while you're in the box always shows.
   const tips =
-    focus && !text && !s.panel && !r && !busy && !v?.off.length ? (v ? ideas(currentScene()) : FIRST) : [];
+    focus &&
+    !text &&
+    !s.panel &&
+    !busy &&
+    !v?.off.length &&
+    (!r || (r === seen && !r.choices && r.tone !== "bad"))
+      ? all
+      : [];
   const pick = (run: () => void) => () => {
     actions.dismiss();
     run();
@@ -79,6 +98,23 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
             <button type="button" onClick={actions.stopAsking}>
               Stop
             </button>
+          </div>
+        ) : tips.length ? (
+          <div className="ideas">
+            <p>For example</p>
+            {tips.map((t) => (
+              <button
+                type="button"
+                key={t}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  box.current?.blur();
+                  void actions.ask(t);
+                }}
+              >
+                {t}
+              </button>
+            ))}
           </div>
         ) : r?.choices ? (
           <div className="ideas q">
@@ -117,23 +153,6 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
               Close
             </button>
           </div>
-        ) : tips.length ? (
-          <div className="ideas">
-            <p>For example</p>
-            {tips.map((t) => (
-              <button
-                type="button"
-                key={t}
-                onPointerDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  box.current?.blur();
-                  void actions.ask(t);
-                }}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
         ) : null}
       </div>
       <form
@@ -153,12 +172,19 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
           <textarea
             id="say"
             ref={box}
+            onFocus={() => setSeen(r)}
             rows={1}
             maxLength={600}
             spellCheck={false}
             autoComplete="off"
             value={text}
-            placeholder={v ? "Tell Cuegrade what you want" : "Gameplay with my mic, but not my call"}
+            placeholder={
+              hint
+                ? `Try “${hint}”`
+                : v
+                  ? "Tell Cuegrade what you want"
+                  : "Gameplay with my mic, but not my call"
+            }
             onChange={(e) => type(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
