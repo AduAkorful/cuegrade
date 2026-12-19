@@ -219,14 +219,14 @@ export function Level({
   return (
     <OnBlock id={id}>
       <div className="fx wide">
-        <p>
+        <p className="look">
           {Math.abs(gap) < 2
             ? `${me.name} was recorded about as loud as ${o}.`
             : `${me.name} was recorded ${Math.abs(gap)} dB ${gap > 0 ? "quieter" : "louder"} than ${o}.`}
           {adv.limited ? " It can’t go all the way up without distorting." : ""}
         </p>
         <div className="dials">
-          <div className="lv">
+          <div className="lv look">
             <span>{me.name}</span>
             <div>
               <i style={{ width: width(mine.rms + gain) }} />
@@ -321,10 +321,16 @@ export function ToneControl({
     <OnBlock id={id}>
       <div className="fx wide">
         <p>Move these while you listen. Only your ears can judge this one.</p>
-        <svg className="eq" viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true">
+        <svg className="eq look" viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d={`${curve(now)}L600,50L0,50Z`} className="area" />
           <path d="M0,50H600" className="mid" />
-          <path d={curve(now)} />
+          <path d={curve(now)} className="line" />
         </svg>
+        <div className="eqk look" aria-hidden="true">
+          <span>Bass</span>
+          <span>Mids</span>
+          <span>Treble</span>
+        </div>
         <div className="dials">
           {(
             [
@@ -637,7 +643,8 @@ export function Planned({ id, adjusting }: { id: string; adjusting: boolean }) {
         ) : (
           <p>Already set this way</p>
         ))}
-      <div className="slot" hidden={!adjusting} ref={slot} />
+      {/* Folded, a control shows only its picture of the change (marked .look); Adjust opens the rest. */}
+      <div className={cx("slot", adjusting && "open")} ref={slot} />
     </div>
   );
 }
@@ -730,8 +737,17 @@ export function PanelOps() {
 
 export function Listen({ id }: { id: string }) {
   const v = useView(),
-    p = usePlayer();
+    p = usePlayer(),
+    d = useDraft((s) => s[id]);
   if (!v) return null;
+  // A level or tone change already has "Hear it" under the blocks, which plays this clip with the change on it.
+  if (
+    d &&
+    (d.tone || d.gainDb !== undefined) &&
+    !Object.keys(d.effects ?? {}).length &&
+    !Object.keys(d.settings ?? {}).length
+  )
+    return null;
   const name = nameIn(v, id),
     was = clip(v.before, id, v.mix),
     now = clip(v.latest, id, v.mix);

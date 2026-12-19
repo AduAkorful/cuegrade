@@ -261,7 +261,6 @@ export function Picture({ hot }: { hot: string[] }) {
     planned = usePlanned(v, plan),
     [adjustKey, setAdjustKey] = useState(-1),
     adjusting = plan && adjustKey === s.panelKey,
-    crowd = v.blocks.length > 4,
     links = useLinks(v),
     thinking = s.gen.status === "working",
     did = s.applied,
@@ -279,7 +278,7 @@ export function Picture({ hot }: { hot: string[] }) {
       slim = st
         ? !!st.id && !me
         : plan
-          ? crowd && planned.length > 0 && !planned.includes(b.id)
+          ? planned.length > 0 && !planned.includes(b.id)
           : !!inside && b.id !== inside,
       from = s.replay && me ? s.replay.playing : v.shown;
     return {
@@ -451,13 +450,12 @@ export function Picture({ hot }: { hot: string[] }) {
                   : 4
                 : 0.5
               : plan
-                ? mine
-                  ? crowd
-                    ? 4
-                    : planned.length > 1
-                      ? 1.7
-                      : 2.6
-                  : crowd
+                ? // The answer takes the room: the blocks it changes grow, the rest step back to a strip.
+                  mine
+                  ? planned.length > 1
+                    ? 2.4
+                    : 4.5
+                  : planned.length
                     ? 0.5
                     : 1
                 : aside

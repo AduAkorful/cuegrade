@@ -147,7 +147,7 @@ function Foot({ v }: { v: View }) {
   if (run)
     return (
       <button className="b q" onClick={actions.stopCheck}>
-        {s.replay ? "Skip" : "Stop the check"}
+        Stop the check
       </button>
     );
   return (
@@ -169,7 +169,7 @@ function Foot({ v }: { v: View }) {
           </button>
         </div>
       ) : a && !s.heard ? (
-        <span>Hear it</span>
+        <span>Hear the recording</span>
       ) : null}
     </div>
   );

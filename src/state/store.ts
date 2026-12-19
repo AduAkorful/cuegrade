@@ -808,7 +808,11 @@ export const actions = {
     if (get().replay) {
       replayId++;
       player.pause();
-      return set({ replay: null });
+      set({ replay: null });
+      return say(
+        "Stopped before the end, so there’s no result. Record a check again when you’re ready.",
+        "ok",
+      );
     }
     if (get().run?.phase === "error") return set({ run: null });
     session.cancel();
