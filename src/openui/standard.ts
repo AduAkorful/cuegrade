@@ -8,6 +8,7 @@ import { kindOf, listed, mentions } from "@/engine/names";
 import { checkConfiguration, recordedTracks, evaluateRoute } from "@/engine/routes";
 import { compareLevel, isVoice, levelOf, quietVoice } from "@/engine/sound";
 import { mixTrack, setWant, solos, wantOf, observed } from "@/engine/wishes";
+import type { OutOfReach } from "@/components/panels";
 
 export type Control =
   | ["Why" | "FixRoute" | "Listen", string]
@@ -16,7 +17,8 @@ export type Control =
   | ["Effect", string, EffectId, Strength, string?]
   | ["Setting", string, SettingId, number]
   | ["TrackGrid", string[]]
-  | ["Note", string];
+  | ["Note", string]
+  | ["CantDo", OutOfReach, string?];
 export interface Answer {
   requirements?: Assertion[];
   panel?: { title: string; controls: Control[]; about?: string };
@@ -142,6 +144,33 @@ function whoApart(request: string, src: Snapshot["sources"], all: string[]): str
     before = named(parts.slice(0, Math.max(0, i)).join(" , "));
   return here.length && here.every((id) => before.includes(id)) ? here : all;
 }
+const OUT_TITLE: Record<OutOfReach, string> = {
+  reverb: "No reverb in OBS",
+  echo: "Echo comes from the room",
+  stream: "Going live stays with you",
+  record: "Your recording, your button",
+  edit: "That recording is already made",
+  video: "Sound only",
+};
+/** Requests no control here can carry out. Video words count only when no source is named, since a source may be called "Camera mic". */
+export function outOfReach(t: string, named: boolean): OutOfReach | null {
+  if (NOT_IN_OBS.test(t))
+    return /\b(remove|reduce|less|get rid|cut|kill|stop|fix|too much|so much|take\b.*\boff)\b/.test(t)
+      ? "echo"
+      : "reverb";
+  if (/\b(go(ing)? live|(start|stop|begin|end)\w* (the |my |a )?(stream|broadcast)\w*|stream now)\b/.test(t))
+    return "stream";
+  if (
+    /\b(edit|trim|clean up)\b.*\b(recording|file|clip|vod)\b|\b(already recorded|last recording|old recording)\b/.test(
+      t,
+    )
+  )
+    return "edit";
+  if (/\b(start|stop|begin|end)\w* (the |my |a )?recording\b|\bhit record\b/.test(t)) return "record";
+  if (!named && /\b(scenes?|camera|webcam|video|overlay|resolution|bitrate|fps|frame rate)\b/.test(t))
+    return "video";
+  return null;
+}
 export function answerByRules(request: string, s: Scene): Answer {
   const t = request.toLowerCase(),
     src = s.ids.map((id) => s.snapshot.sources.find((x) => x.id === id)!).filter(Boolean),
@@ -187,8 +216,17 @@ export function answerByRules(request: string, s: Scene): Answer {
       },
     };
   }
-  if (NOT_IN_OBS.test(t))
-    return { reply: "OBS has no filter for echo or reverb, so Cuegrade can’t change that." };
+  const beyond = outOfReach(t, ids.length > 0);
+  if (beyond) {
+    const out = beyond,
+      id = out === "reverb" || out === "echo" ? voice : undefined;
+    return {
+      panel: {
+        title: OUT_TITLE[out],
+        controls: [id ? ["CantDo", out, id] : ["CantDo", out]],
+      },
+    };
+  }
   // Settings OBS keeps on the source itself.
   const ms = /(-?\d+)\s*(ms\b|millisec)/.exec(t),
     side = /\b(?:to|on) the (left|right)\b|\b(cent(?:re|er))\b/.exec(t),

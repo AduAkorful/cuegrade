@@ -2,6 +2,7 @@
 import { createLibrary, defineComponent, useIsStreaming } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import * as P from "@/components/panels";
+import { OUT_OF_REACH } from "@/components/panels";
 import { EFFECTS, SETTINGS, STRENGTHS } from "@/engine/effects";
 
 const track = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]);
@@ -115,7 +116,14 @@ const Note = defineComponent({
   props: z.object({ text: z.string() }),
   component: ({ props }) => <p>{props.text}</p>,
 });
-const controls = [Why, FixRoute, Level, Tone, Effect, Setting, Listen, TrackGrid, Note];
+const CantDo = defineComponent({
+  name: "CantDo",
+  description:
+    "Draws what Cuegrade and OBS can't do, with the nearest thing they can as one button. reverb: add reverb or echo to a voice. echo: remove echo or room sound. stream: start or stop a stream. record: start or stop a real recording. edit: change a recording already made. video: scenes, cameras, overlays or video settings. sourceId is the voice it is about, when there is one.",
+  props: z.object({ what: z.enum(OUT_OF_REACH), sourceId: source.optional() }),
+  component: ({ props }) => <P.CantDo what={props.what} id={props.sourceId ?? null} />,
+});
+const controls = [Why, FixRoute, Level, Tone, Effect, Setting, Listen, TrackGrid, Note, CantDo];
 const control = z.union(controls.map((c) => c.ref) as unknown as [typeof Note.ref, ...(typeof Note.ref)[]]);
 const Panel = defineComponent({
   name: "Panel",
@@ -157,6 +165,6 @@ export const library = createLibrary({
     { name: "Answer", components: ["Stage", "Requirement", "Panel", "Question"] },
     { name: "Who is recorded", components: ["Why", "FixRoute", "TrackGrid"] },
     { name: "Sound", components: ["Level", "Tone", "Effect", "Setting", "Listen"] },
-    { name: "Words", components: ["Note"] },
+    { name: "Words", components: ["Note", "CantDo"] },
   ],
 });

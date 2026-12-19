@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GenRequest, aliasIntent, buildContext, type GenContext } from "@/openui/context";
 import { guard } from "@/openui/guard";
-import { answerByRules, ideas, program, type Scene } from "@/openui/standard";
+import { answerByRules, ideas, outOfReach, program, type Scene } from "@/openui/standard";
 import { programText } from "@/openui/prompt";
 import { named as sourcesNamed } from "@/engine/names";
 import replays from "../../fixtures/generated/index.json";
@@ -125,6 +125,39 @@ describe("answers by rules", () => {
       expect(r.problems, t).toEqual([]);
       if (all.includes(t)) expect(a.question, t).toBeUndefined();
     }
+  });
+  it("draws what can't be done, offers the nearest thing, and passes the guard", () => {
+    for (const [, s] of [scenes[0]!, scenes[2]!]) {
+      const voice = s.snapshot.sources.find((x) => s.ids.includes(x.id) && /^(Host|Mic)$/.test(x.name))!;
+      for (const [t, what] of [
+        [`add some reverb to ${voice.name}`, "reverb"],
+        ["make me sound like I'm in a cathedral with echo", "reverb"],
+        ["remove the echo", "echo"],
+        ["start the stream", "stream"],
+        ["go live now", "stream"],
+        ["start recording", "record"],
+        ["trim my last recording", "edit"],
+        ["switch to my camera scene", "video"],
+      ] as const) {
+        const a = answerByRules(t, s),
+          c = a.panel?.controls[0];
+        expect(c?.slice(0, 2), t).toEqual(["CantDo", what]);
+        expect(a.panel?.about, t).toBeUndefined();
+        if (what === "reverb" || what === "echo") expect(c?.[2], t).toBe(voice.id);
+        expect(g(program(a), context(s)).problems, t).toEqual([]);
+      }
+    }
+  });
+  it("leaves possible requests alone, even with words that sound like video or recording", () => {
+    for (const t of [
+      "record a check",
+      "Host is too quiet",
+      "why is Guest missing",
+      "make the recording sound good",
+    ])
+      expect(outOfReach(t.toLowerCase(), false), t).toBeNull();
+    expect(outOfReach("the camera mic is too quiet", true)).toBeNull();
+    expect(outOfReach("the camera mic is too quiet", false)).toBe("video");
   });
   it("opens the fix for a missing source", () => {
     const s = scenes[0]![1];

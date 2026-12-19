@@ -94,7 +94,17 @@ test("game stream: fix, hear it's quiet, level it, shape the tone", async ({ pag
 test("plain requests work without a model, and say so", async ({ page }) => {
   await interview(page);
   await say(page, "add some reverb to my voice");
-  await expect(answer(page)).toContainText("OBS has no filter for echo or reverb");
+  await title(page, "No reverb in OBS");
+  await expect(page.locator(".cant")).toContainText("OBS has no reverb.");
+  // The answer can be read as the program that drew it, and closed again.
+  await btn(page, "Program").click();
+  await expect(page.locator(".code pre")).toContainText('CantDo("reverb"');
+  await expect(page.locator(".code pre")).toContainText("// Host");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".code")).toHaveCount(0);
+  await btn(page, "Make Host sound warmer").click();
+  await title(page, "Warm up Host's voice");
+  await btn(page, "Close").click();
   await say(page, "make it good");
   await expect(answer(page)).toContainText("I’m not sure what you want changed.");
   for (const b of await answer(page).getByRole("button").all())

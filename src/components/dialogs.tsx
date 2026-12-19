@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import { BY } from "./program";
 import { DEMO, RUN_LOCALLY } from "@/demo";
 import { TRACKS, type TrackNo } from "@/domain/schemas";
 import { IMPORT_MAX_BYTES, importSetup } from "@/obs/import";
@@ -544,12 +545,6 @@ function Save() {
     </Modal>
   );
 }
-const BY = {
-  live: "Written by",
-  replay: "Recorded earlier from",
-  rules: "Made by simple rules, no AI",
-  button: "Opened by a button, no AI",
-} as const;
 function Details() {
   const s = useStore(),
     v = useView()!,

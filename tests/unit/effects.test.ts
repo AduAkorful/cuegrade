@@ -108,7 +108,9 @@ describe("OBS filters", () => {
     expect(answerByRules("lower the music when I talk", scene).panel?.controls).toEqual([
       ["Effect", "b", "duck", "medium", "a"],
     ]);
-    expect(answerByRules("take the echo off my voice", scene).reply).toContain("OBS has no filter");
+    expect(answerByRules("take the echo off my voice", scene).panel?.controls).toEqual([
+      ["CantDo", "echo", "a"],
+    ]);
   });
 });
 

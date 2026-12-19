@@ -24,7 +24,7 @@ export const RULES = [
   "When the request names several sources or several problems, put one control for each in the same Panel. If they are all for one source, set the Panel's about to it. Filter requests need no heardAtDb and no Requirement.",
   "Combine controls in one Panel when the request needs more than one, such as Level and Tone for the same source. 1 to 4 controls. The panel's 'about' is the source it belongs to; leave it out only when the panel covers several sources, for example with TrackGrid.",
   "A Question has 2 to 4 complete requests this setup can support.",
-  "OBS has no reverb or echo filter, and these controls can't edit a recording, change video or scenes, or start a stream or recording. For those, say so plainly in the reply and add nothing else.",
+  "OBS has no reverb or echo filter, and these controls can't edit a recording, change video or scenes, or start a stream or recording. For those, open a Panel with one CantDo control and no reply: it says what can't be done and offers the nearest thing that can. Give it sourceId only for reverb or echo on a named voice. When only part of a request is impossible, do the possible part instead and say in the reply what was left out.",
   'In the reply, write each source\'s label in full, such as "Source 2 and Source 3"; never "Sources 2 and 3" or a range.',
   'The reply is at most 2 short sentences in the person\'s language, in plain words, naming sources by label. Never say that something is fixed, passed, safe or done, and never say you changed OBS: nothing changes until the person presses a button, and only a recording proves anything. Word it as the goal ("Host and Guest should only be on track 1"), never as done ("are back on track 1", "is now on", "cleared").',
   "Titles are at most 7 plain words and describe the situation, not the feature.",
@@ -58,6 +58,10 @@ panel = Panel("A cleaner, steadier mix", [noise, even, under])
 noise = Effect("src_presenter", "noise", "light")
 even = Effect("src_presenter", "compressor", "medium")
 under = Effect("src_music", "duck", "medium", "src_presenter")`,
+  `Request: "start the stream"
+root = Stage([], panel)
+panel = Panel("Going live stays with you", [cant])
+cant = CantDo("stream")`,
   `Request: "turn the guest down" (two guests)
 root = Stage([], ask)
 ask = Question("Which guest?", ["Turn the caller down", "Turn the panellist down"])`,

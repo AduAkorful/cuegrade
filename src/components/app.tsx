@@ -11,6 +11,7 @@ import { Dialogs } from "./dialogs";
 import { Headline } from "./motion";
 import { Picture } from "./picture";
 import { Talk } from "./talk";
+import { Program, useCode } from "./program";
 import { Icon, cx } from "./ui";
 
 const joined = (x: ReactNode[]) => x.flatMap((n, i) => (i ? [i === x.length - 1 ? " and " : ", ", n] : [n]));
@@ -336,7 +337,8 @@ export function App() {
   useEffect(() => {
     const k = (ev: KeyboardEvent) => {
       const now = useStore.getState();
-      if (ev.key !== "Escape" || now.dialog) return;
+      // The program view takes the first Escape for itself, and goes back to the answer.
+      if (ev.key !== "Escape" || now.dialog || useCode.getState()) return;
       if (now.panel) actions.closePanel();
       else if (now.who) actions.askWho(null);
     };
@@ -454,6 +456,7 @@ export function App() {
           <div className="stage">
             <Picture hot={hot} />
             <Running />
+            <Program />
           </div>
         )}
         <footer className="foot">

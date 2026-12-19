@@ -1,6 +1,6 @@
 "use client";
 /** The controls a panel can be made of. Facts and numbers always come from the store, never from generated text. */
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
 import type { Receipt, Tone, TrackNo } from "@/domain/schemas";
@@ -23,6 +23,7 @@ import { actions, useStore, useView } from "@/state/store";
 import { player, preview, usePlayer, usePreview } from "@/state/player";
 import type { Link } from "./motion";
 import { cx } from "./ui";
+import { toggleCode, useCode } from "./program";
 import {
   dB,
   describe,
@@ -694,6 +695,7 @@ export function PanelButtons({
     all = useDraft(),
     p = usePreview(),
     { ids, changes, ops } = useChanges(v),
+    code = useCode(),
     wait = !!s.busy || s.gen.status === "working",
     id = about && ids.includes(about) ? about : ids[0],
     d = id ? all[id] : undefined,
@@ -714,6 +716,11 @@ export function PanelButtons({
       <button className="link" onClick={actions.closePanel}>
         Close
       </button>
+      {s.gen.program && s.gen.status === "ready" && (
+        <button className="link" aria-pressed={code} onClick={toggleCode}>
+          {code ? "Picture" : "Program"}
+        </button>
+      )}
       {onAdjust && ids.length > 0 && (
         <button className="link" aria-expanded={adjusting} onClick={onAdjust}>
           {adjusting ? "Done adjusting" : "Adjust"}
@@ -765,6 +772,117 @@ export function PanelOps() {
   );
 }
 
+export const OUT_OF_REACH = ["reverb", "echo", "stream", "record", "edit", "video"] as const;
+export type OutOfReach = (typeof OUT_OF_REACH)[number];
+/** What Cuegrade can't do, drawn rather than said, with the nearest thing it can. The words are fixed here, never generated. */
+export function CantDo({ what, id }: { what: OutOfReach; id: string | null }) {
+  const s = useStore(),
+    v = useView();
+  if (!v) return null;
+  const voice = (id && v.blocks.find((b) => b.id === id)) || v.blocks.find((b) => isVoice(b.source)),
+    who = voice?.name ?? "the voice",
+    check = v.canCheck && !s.busy && s.mode !== "imported",
+    go = (run: () => void) => () => {
+      actions.closePanel();
+      run();
+    };
+  // A check proves who will be heard; while a source is off, opening its fix comes first.
+  const missing = v.off[0],
+    next: [string | null, (() => void) | null] = check
+      ? ["Record a check", go(() => (s.mode === "fixture" ? void actions.record() : actions.open("check")))]
+      : missing && s.mode !== "imported"
+        ? [`Fix ${missing.name} first`, go(() => void actions.ask(`Why is ${missing.name} missing?`))]
+        : [null, null];
+  const say: Record<OutOfReach, [string, string, string | null, (() => void) | null]> = {
+    reverb: [
+      "OBS has no reverb.",
+      `It can’t add space or echo to a voice. A warmer tone can make ${who} sound fuller instead.`,
+      voice ? `Make ${who} sound warmer` : null,
+      voice ? go(() => void actions.ask(`Make ${who} sound warmer`)) : null,
+    ],
+    echo: [
+      "OBS can’t take echo out.",
+      `Echo is the room, recorded along with the voice. A gate quiets the room between ${who}’s words.`,
+      voice ? `Add a gate to ${who}` : null,
+      voice ? go(() => void actions.ask(`Add a gate to ${who}`)) : null,
+    ],
+    stream: [
+      "Cuegrade never goes live.",
+      "Starting a stream stays your call, in OBS. Cuegrade checks who will be heard before you do.",
+      ...next,
+    ],
+    record: [
+      "Your recordings are yours to start.",
+      "Cuegrade only makes short checks, to prove who will be heard.",
+      ...next,
+    ],
+    edit: [
+      "A finished recording can’t be changed here.",
+      "Cuegrade sets OBS up before you record, so the next one comes out right.",
+      ...next,
+    ],
+    video: [
+      "Cuegrade only handles sound.",
+      "Scenes, cameras and video settings stay in OBS. Here you choose who is heard on each track.",
+      "Show the tracks",
+      go(() => {
+        if (!useStore.getState().tracks) actions.toggleTracks();
+      }),
+    ],
+  };
+  const [big, small, label, run] = say[what];
+  return (
+    <div className={cx("cant", what)}>
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        {what === "reverb" || what === "echo" ? (
+          <g className="pic-waves">
+            <path d="M88 82v36M100 70v60M112 82v36" />
+            {[0, 1, 2].map((i) => (
+              <g key={i} style={{ "--i": i } as CSSProperties}>
+                <path d={`M${66 - i * 18} ${70 - i * 14}q-${14 + i * 4} ${30 + i * 14} 0 ${60 + i * 28}`} />
+                <path d={`M${134 + i * 18} ${70 - i * 14}q${14 + i * 4} ${30 + i * 14} 0 ${60 + i * 28}`} />
+              </g>
+            ))}
+          </g>
+        ) : what === "stream" ? (
+          <g className="pic-live">
+            <rect x="34" y="70" width="132" height="60" rx="30" />
+            <circle cx="66" cy="100" r="9" className="dot" />
+            <text x="120" y="111">
+              LIVE
+            </text>
+          </g>
+        ) : what === "record" ? (
+          <g className="pic-rec">
+            <circle cx="100" cy="100" r="58" />
+            <circle cx="100" cy="100" r="30" className="dot" />
+          </g>
+        ) : what === "edit" ? (
+          <g className="pic-file">
+            <path d="M52 34h70l26 26v106H52z" />
+            <path d="M68 118h8M84 98v40M100 108v20M116 92v52M132 112v12" />
+          </g>
+        ) : (
+          <g className="pic-screen">
+            <rect x="34" y="48" width="132" height="88" rx="8" />
+            <path d="M84 162h32M100 136v26" />
+            <path d="M90 76l26 16-26 16z" className="fill" />
+          </g>
+        )}
+        <path d="M36 164L164 36" className="strike" pathLength={1} />
+      </svg>
+      <div>
+        <p className="big">{big}</p>
+        <p>{small}</p>
+        {label && run && (
+          <button className="b" data-go onClick={run}>
+            {label}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 export function Listen({ id }: { id: string }) {
   const v = useView(),
     p = usePlayer(),

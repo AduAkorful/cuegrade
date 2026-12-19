@@ -40,6 +40,9 @@
   },
   "Note": {
    "$ref": "#/$defs/Note"
+  },
+  "CantDo": {
+   "$ref": "#/$defs/CantDo"
   }
  },
  "required": [
@@ -55,7 +58,8 @@
   "Setting",
   "Listen",
   "TrackGrid",
-  "Note"
+  "Note",
+  "CantDo"
  ],
  "additionalProperties": false,
  "$defs": {
@@ -181,6 +185,9 @@
        },
        {
         "$ref": "#/$defs/Note"
+       },
+       {
+        "$ref": "#/$defs/CantDo"
        }
       ]
      }
@@ -220,7 +227,7 @@
     "sourceId"
    ],
    "additionalProperties": false,
-   "description": "Shows the exact OBS change that makes this source match what the person wants, with a button to make it. Asks about headphones when that matters."
+   "description": "Shows the exact OBS change that makes this source match what the person wants, with a button to make it. Leaves headphones as they are."
   },
   "Level": {
    "type": "object",
@@ -376,6 +383,30 @@
    ],
    "additionalProperties": false,
    "description": "One short piece of guidance. Never a result."
+  },
+  "CantDo": {
+   "type": "object",
+   "properties": {
+    "what": {
+     "type": "string",
+     "enum": [
+      "reverb",
+      "echo",
+      "stream",
+      "record",
+      "edit",
+      "video"
+     ]
+    },
+    "sourceId": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "what"
+   ],
+   "additionalProperties": false,
+   "description": "Draws what Cuegrade and OBS can't do, with the nearest thing they can as one button. reverb: add reverb or echo to a voice. echo: remove echo or room sound. stream: start or stop a stream. record: start or stop a real recording. edit: change a recording already made. video: scenes, cameras, overlays or video settings. sourceId is the voice it is about, when there is one."
   },
   "Question": {
    "type": "object",
