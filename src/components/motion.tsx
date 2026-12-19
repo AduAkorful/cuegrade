@@ -188,8 +188,17 @@ export function Fx({ links, hues }: { links: Link[]; hues: Record<string, string
         const e = pic.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`),
           b = bars.get(id);
         if (!e || !b) return null;
-        const r = e.getBoundingClientRect();
-        return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height, ...b };
+        const r = e.getBoundingClientRect(),
+          words = e.querySelector(".st") ?? e.querySelector(".nm");
+        return {
+          x: r.left - o.left,
+          y: r.top - o.top,
+          w: r.width,
+          h: r.height,
+          // How far down the block its name and status reach, so a ring can stay clear of them.
+          under: words ? words.getBoundingClientRect().bottom - r.top : 0,
+          ...b,
+        };
       };
       for (const l of links) {
         const a = at(l.from),
@@ -226,6 +235,7 @@ interface Spot {
   amp: number;
   left: number;
   right: number;
+  under: number;
 }
 const PIECES = 40;
 /** The level at the far end is what the voice was a moment ago, so each word is seen travelling. */
@@ -389,7 +399,9 @@ function hit(c: CanvasRenderingContext2D, h: Hit, b: Spot, hue: string, t: numbe
       c.fillRect(x0 + (w - ww) / 2, cy - dir * b.amp + dir * u * b.amp * 2, ww, 6);
     }
   } else {
-    const at = h.kind === "plug" ? x0 : x0 + w / 2;
+    const at = h.kind === "plug" ? x0 : x0 + w / 2,
+      // The ring grows from the bars but stops short of the block's name, which must stay readable.
+      reach = Math.min(Math.max(b.w, b.h) * 0.9, Math.max(b.amp * 1.3, b.cy - b.under - 14));
     c.strokeStyle = h.kind === "plug" ? "#fff" : hue;
     for (let i = 0; i < 3; i++) {
       const u = out(t * 1.3 - i * 0.14);
@@ -397,7 +409,7 @@ function hit(c: CanvasRenderingContext2D, h: Hit, b: Spot, hue: string, t: numbe
       c.globalAlpha = 1 - u;
       c.lineWidth = 14 * (1 - u) + 1;
       c.beginPath();
-      c.arc(at, cy, u * Math.max(b.w, b.h) * 0.9, 0, 7);
+      c.arc(at, cy, u * reach, 0, 7);
       c.stroke();
     }
   }

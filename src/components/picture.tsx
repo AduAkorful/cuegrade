@@ -408,6 +408,8 @@ export function Picture({ hot }: { hot: string[] }) {
           tracks && "tracks",
           n > 5 && "many",
           n > 12 && "lots",
+          // Nothing open: on a phone every block, the silent ones too, should fit without scrolling.
+          n <= 5 && !panel && !plan && !st && !who && !tracks && "fits",
           plan && "planning",
           thinking && "thinking",
           panel && !plan && !grid && !inside && "under",

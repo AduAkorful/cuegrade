@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { create } from "zustand";
 import type { Receipt, Tone, TrackNo } from "@/domain/schemas";
 import { checkConfiguration } from "@/engine/routes";
-import { compareLevel, gainRoom, isVoice, levelOf } from "@/engine/sound";
+import { aimOf, compareLevel, gainRoom, isVoice, levelOf, startGain } from "@/engine/sound";
 import { wantOf } from "@/engine/wishes";
 import {
   CATALOG,
@@ -182,7 +182,8 @@ export function FixRoute({ id, streaming }: { id: string; streaming: boolean }) 
   );
 }
 
-const width = (d: number) => `${Math.max(2, Math.min(100, ((d + 50) / 40) * 100))}%`;
+const pct = (d: number) => Math.max(2, Math.min(100, ((d + 50) / 40) * 100)),
+  width = (d: number) => `${pct(d)}%`;
 export function Level({
   id,
   against,
@@ -197,10 +198,13 @@ export function Level({
     src = v?.blocks.map((b) => b.source) ?? [],
     me = src.find((x) => x.id === id),
     mix = v?.mix ?? 1,
-    r = v?.latest ?? null;
+    r = v?.latest ?? null,
+    // The words of the request this panel answers: "too loud" starts turned down, "too quiet" turned up.
+    aim = useStore((s) => (s.panel ? aimOf(s.gen.request) : null));
   const pick = against && me ? src.filter((x) => x.id === id || x.id === against) : src,
     adv = me ? (compareLevel(r, me, pick, mix) ?? compareLevel(r, me, src, mix)) : null,
-    start = adv?.gainDb ?? 0,
+    heard = me && adv ? levelOf(r, id, mix) : null,
+    start = adv && heard ? startGain(adv, aim, gainRoom(me!, heard)) : 0,
     ok = !!adv;
   useEffect(() => {
     if (!ok) return;
@@ -223,13 +227,22 @@ export function Level({
           {Math.abs(gap) < 2
             ? `${me.name} was recorded about as loud as ${o}.`
             : `${me.name} was recorded ${Math.abs(gap)} dB ${gap > 0 ? "quieter" : "louder"} than ${o}.`}
-          {adv.limited ? " It can’t go all the way up without distorting." : ""}
+          {aim === "down" && gap >= 2 ? " It’s already the quieter of the two." : ""}
+          {aim === "up" && gap <= -2 ? " It’s already the louder of the two." : ""}
+          {adv.limited && aim !== "down" ? " It can’t go all the way up without distorting." : ""}
         </p>
         <div className="dials">
+          {/* Solid is what was recorded; the stripes are what this change adds or takes off. */}
           <div className="lv look">
             <span>{me.name}</span>
             <div>
-              <i style={{ width: width(mine.rms + gain) }} />
+              <i style={{ width: width(Math.min(mine.rms, mine.rms + gain)) }} />
+              <u
+                className={gain < 0 ? "cut" : undefined}
+                style={{
+                  width: `${pct(Math.max(mine.rms, mine.rms + gain)) - pct(Math.min(mine.rms, mine.rms + gain))}%`,
+                }}
+              />
             </div>
             <em>{dB(Math.round(mine.rms + gain))}</em>
             <span>{o}</span>
@@ -238,6 +251,11 @@ export function Level({
             </div>
             <em>{dB(Math.round(other.rms))}</em>
           </div>
+          {Math.round(gain) !== 0 && (
+            <p className="lvk look">
+              Striped: the {Math.abs(Math.round(gain))} dB this {gain > 0 ? "adds" : "takes off"}
+            </p>
+          )}
           <Slider
             label="Volume"
             value={gain}
@@ -284,16 +302,19 @@ const Slider = ({
 
 const FROM = 60,
   TO = 16_000;
+/** How tall the picture's edge is, in dB. It steps rather than following the sliders, so a slider still visibly moves the line. */
+const span = (t: Tone) =>
+  [4, 8].find((x) => Math.max(Math.abs(t.low), Math.abs(t.mid), Math.abs(t.high)) <= x) ?? 12;
 /** The equalizer's shape between 60 Hz and 16 kHz, from the same three bands the preview uses. */
 function curve(t: Tone) {
+  const k = 44 / span(t);
   const g = (h: number) =>
     t.low / (1 + (h / 800) ** 2) +
     t.high / (1 + (5000 / h) ** 2) +
     t.mid * Math.exp(-(Math.log2(h / 2000) ** 2) / 1.3);
   return Array.from(
     { length: 61 },
-    (_, i) =>
-      `${i ? "L" : "M"}${(i / 60) * 600},${(50 - g(FROM * (TO / FROM) ** (i / 60)) * 3.6).toFixed(1)}`,
+    (_, i) => `${i ? "L" : "M"}${(i / 60) * 600},${(50 - g(FROM * (TO / FROM) ** (i / 60)) * k).toFixed(1)}`,
   ).join("");
 }
 export function ToneControl({
@@ -327,9 +348,18 @@ export function ToneControl({
           <path d={curve(now)} className="line" />
         </svg>
         <div className="eqk look" aria-hidden="true">
-          <span>Bass</span>
-          <span>Mids</span>
-          <span>Treble</span>
+          {(
+            [
+              ["Bass", now.low],
+              ["Mids", now.mid],
+              ["Treble", now.high],
+            ] as const
+          ).map(([name, n]) => (
+            <span key={name}>
+              {name}
+              {Math.round(n) !== 0 && <b>{signed(Math.round(n))}</b>}
+            </span>
+          ))}
         </div>
         <div className="dials">
           {(

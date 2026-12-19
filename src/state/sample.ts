@@ -162,6 +162,8 @@ const words = (t: string) =>
     .replace(/[‘’`]/g, "'")
     .replace(/[^\p{L}\p{N}']+/gu, " ")
     .trim();
+/** Two requests that say the same thing in the same words. */
+export const sameWords = (a: string, b: string) => words(a) === words(b);
 /** Only real model output recorded by scripts/capture-generated.ts, matched to the same words and the same settings. */
 export const replayFor = (intent: string, hash: string) =>
   (replays as Replay[]).find((r) => r.configHash === hash && words(r.intent) === words(intent)) ?? null;

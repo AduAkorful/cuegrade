@@ -3,7 +3,7 @@ import { contractHash } from "@/domain/hash";
 import type { Assertion, Receipt, Snapshot } from "@/domain/schemas";
 import { answerByRules, type Scene } from "@/openui/standard";
 import { huesFor, mentions } from "@/engine/names";
-import { compareLevel, quietVoice } from "@/engine/sound";
+import { aimOf, compareLevel, quietVoice, startGain } from "@/engine/sound";
 import { draftFrom, mixTrack, setWant, solos, wantOf } from "@/engine/wishes";
 import { SAMPLES, recheck, sampleContract, sampleOrder } from "@/state/sample";
 import { buildView, describe as say, headline, instruct, spans, type Input } from "@/state/view";
@@ -255,4 +255,36 @@ it("an export that doesn't say which tracks are recorded is not read as recordin
   ]);
   expect(d.filter((x) => x.expectation === "present").map((x) => x.id)).toEqual(["a:t1"]);
   expect(d.some((x) => x.sourceId === "b" && x.expectation === "present")).toBe(false);
+});
+
+describe("which way a level goes", () => {
+  it("reads the direction from the words, and none when there isn't one", () => {
+    for (const t of ["Discord is too loud", "turn the game down", "make Music quieter", "lower the music"])
+      expect(aimOf(t), t).toBe("down");
+    for (const t of ["Mic is too quiet", "turn my mic up", "I can't hear Guest", "boost Host"])
+      expect(aimOf(t), t).toBe("up");
+    for (const t of ["Level it", "balance Mic and Game", "Game drowns out Mic"])
+      expect(aimOf(t), t).toBeNull();
+  });
+  const advice = (gapDb: number, gainDb = Math.max(0, Math.round(gapDb))) => ({
+    sourceId: "a",
+    otherId: "b",
+    gapDb,
+    gainDb,
+    limited: false,
+  });
+  it("turns a louder source down to match when asked, never up", () => {
+    expect(startGain(advice(-2), "down", 10)).toBe(-2);
+    expect(startGain(advice(-30), "down", 10)).toBe(-12);
+    expect(startGain(advice(12), "down", 10)).toBe(-3);
+  });
+  it("turns a quieter source up when asked, within its headroom", () => {
+    expect(startGain(advice(12), "up", 20)).toBe(12);
+    expect(startGain(advice(-4), "up", 20)).toBe(3);
+    expect(startGain(advice(-4), "up", 1.5)).toBe(1);
+  });
+  it("keeps the old advice when the words give no direction", () => {
+    expect(startGain(advice(12), null, 20)).toBe(12);
+    expect(startGain(advice(-2), null, 20)).toBe(0);
+  });
 });

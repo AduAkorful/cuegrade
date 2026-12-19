@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { AudioSource } from "@/domain/schemas";
 import { huesFor, mentions } from "@/engine/names";
 import { ideas } from "@/openui/standard";
-import { recordedFor } from "@/state/sample";
+import { recordedFor, sameWords } from "@/state/sample";
 import { actions, currentScene, useStore, useView } from "@/state/store";
 import { Icon, cx } from "./ui";
 
@@ -25,7 +25,9 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
     root = useRef<HTMLDivElement>(null),
     [text, setText] = useState(""),
     [focus, setFocus] = useState(false),
-    [seen, setSeen] = useState<unknown>(null);
+    [seen, setSeen] = useState<unknown>(null),
+    // What was asked in this sample, so the hint moves on to something new.
+    [asked, setAsked] = useState<{ sample: string | null; said: string[] }>({ sample: null, said: [] });
   const sources = v?.blocks.map((b) => b.source) ?? USUAL,
     hue = huesFor(sources),
     busy = s.gen.status === "working",
@@ -36,13 +38,6 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
     setText(t);
     hot(t, true);
     if (t && r && !busy) actions.dismiss();
-  };
-  const send = () => {
-    const t = text.trim();
-    if (!t || busy) return;
-    setText("");
-    hot("", false);
-    void actions.ask(t);
   };
   const parts: ReactNode[] = [];
   let at = 0;
@@ -62,7 +57,19 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
     recorded = sample ? recordedFor(s.snapshot!.configHash) : [],
     ranked = [...new Set([...SHOWS.flatMap((x) => recorded.filter((t) => x.test(t))), ...recorded])],
     all = !v ? FIRST : focus ? [...new Set([...ranked, ...ideas(currentScene())])].slice(0, 4) : [],
-    hint = ranked.find((t) => SHOWS.some((x) => x.test(t)));
+    said = asked.sample === s.sampleId ? asked.said : [],
+    hint = ranked.find((t) => SHOWS.some((x) => x.test(t)) && !said.some((x) => sameWords(x, t)));
+  const ask = (t: string) => {
+    setAsked({ sample: s.sampleId, said: [...said, t] });
+    void actions.ask(t);
+  };
+  const send = () => {
+    const t = text.trim();
+    if (!t || busy) return;
+    setText("");
+    hot("", false);
+    ask(t);
+  };
   // While a block is waiting for its button, ideas would sit on top of that button.
   // A plain note that was already there when you clicked into the box steps aside, and is back when you
   // leave it. An answer that arrives while you're in the box always shows.
@@ -109,7 +116,7 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => {
                   box.current?.blur();
-                  void actions.ask(t);
+                  ask(t);
                 }}
               >
                 {t}

@@ -60,3 +60,27 @@ export const quietVoice = (r: Receipt | null, sources: AudioSource[], track: Tra
     .flatMap((s) => compareLevel(r, s, sources, track) ?? [])
     .filter((a) => a.gapDb >= QUIET_GAP_DB && a.gainDb >= 1)
     .sort((a, b) => b.gapDb - a.gapDb)[0] ?? null;
+/** Which way a request asks a level to go, if it says. "Game drowns out Mic" names no direction for the source it starts with, so it doesn't count. */
+export function aimOf(request: string): "up" | "down" | null {
+  const t = request.toLowerCase();
+  if (
+    /\b(too (loud|hot|much)|turn \w+( \w+)? down|(make|keep) \w+( \w+)? (quieter|softer)|lower|less loud|reduce|clipping|distort\w*)\b/.test(
+      t,
+    )
+  )
+    return "down";
+  if (
+    /\b(too (quiet|low|soft)|turn \w+( \w+)? up|(make|keep) \w+( \w+)? louder|boost|raise|can'?t hear|barely hear)\b/.test(
+      t,
+    )
+  )
+    return "up";
+  return null;
+}
+/** Where a level control starts: what was asked for, or else bringing a quiet source up to the other. */
+export function startGain(a: LevelAdvice, aim: "up" | "down" | null, room: number): number {
+  const match = Math.round(a.gapDb);
+  if (aim === "down") return Math.max(-12, match <= -1 ? match : -3);
+  if (aim === "up") return match >= 1 ? a.gainDb : Math.max(0, Math.min(3, Math.floor(room)));
+  return a.gainDb;
+}
