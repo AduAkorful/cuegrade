@@ -63,8 +63,8 @@ test("a change can be undone, and the old result never counts for new settings",
 test("a setup nobody recorded gets no invented result", async ({ page }) => {
   await interview(page);
   await page.locator(".want").getByRole("button", { name: "Music" }).click();
-  await expect(answer(page)).toContainText("no recording of that setup");
-  await btn(page, "Undo that").click();
+  await expect(answer(page)).toContainText("never recorded that way");
+  await answer(page).getByRole("button", { name: "Undo", exact: true }).click();
   await title(page, "Someone’s missing.");
 });
 test("game stream: fix, hear it's quiet, level it, shape the tone", async ({ page }) => {

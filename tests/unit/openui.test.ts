@@ -148,6 +148,48 @@ describe("answers by rules", () => {
       }
     }
   });
+  it("lowers the music under a voice instead of taking anyone off the recording", () => {
+    const [i, g] = [scenes[0]![1], scenes[2]![1]];
+    for (const [s, t, talker] of [
+      [g, "Drop the music when I talk", "Mic"],
+      [i, "Drop the music when Host talks", "Host"],
+      [i, "fade the music while Guest is speaking", "Guest"],
+      [g, "turn the music down when I talk", "Mic"],
+    ] as const) {
+      const a = answerByRules(t, s);
+      expect(a.requirements, t).toBeUndefined();
+      expect(a.panel?.controls, t).toEqual([
+        ["Effect", named(s, "Music"), "duck", "medium", named(s, talker)],
+      ]);
+    }
+  });
+  it("explains a question about a source without changing anything", () => {
+    const s = scenes[0]![1];
+    for (const t of [
+      "what is talkback?",
+      "Is Guest on the recording?",
+      "how is Music set up",
+      "who is Host",
+    ]) {
+      const a = answerByRules(t, s);
+      expect(a.requirements, t).toBeUndefined();
+      expect(a.panel?.controls[0]?.[0], t).toBe("Why");
+      expect(g(program(a), context(s)).problems, t).toEqual([]);
+    }
+    expect(answerByRules("what is this?", s).requirements).toBeUndefined();
+    // Asking for a change in question form is still a change.
+    expect(answerByRules("could you take Host off the recording?", s).requirements?.length).toBeGreaterThan(
+      0,
+    );
+  });
+  it("names the direction in a level title, and never measures against a private channel", () => {
+    const s = scenes[0]![1],
+      a = answerByRules("Turn the music down 6 dB", s);
+    expect(a.panel?.title).toBe("Turn Music down");
+    const q = answerByRules("Mic is too quiet", s).panel?.controls[0];
+    expect(q?.[0]).toBe("Level");
+    expect(q?.[2]).not.toBe(named(s, "Talkback"));
+  });
   it("leaves possible requests alone, even with words that sound like video or recording", () => {
     for (const t of [
       "record a check",

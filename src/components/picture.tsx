@@ -123,8 +123,12 @@ function Act({ b, v }: { b: Block; v: View }) {
       story =
         copy && v.latest && b.status !== "Not set up the way you want"
           ? b.want === "in"
-            ? copy.missingNote
-            : copy.leakNote
+            ? b.name === copy.missingWho
+              ? copy.missingNote
+              : null
+            : b.name === copy.leakWho
+              ? copy.leakNote
+              : null
           : null;
     if (f.choice && s.mode !== "imported")
       return (
@@ -530,13 +534,17 @@ export function Picture({ hot }: { hot: string[] }) {
                     ? me
                       ? s.replay
                         ? s.replay.playing
-                          ? "Everything else stays quiet"
+                          ? b.want === "out"
+                            ? "Playing now. It should stay off the recording"
+                            : "Everything else stays quiet"
                           : "Playing, but not on this recording"
                         : st.ready
                           ? `Starts in ${Math.ceil(st.left ?? 0)}`
                           : st.speak
                             ? `Keep talking, ${Math.ceil(st.left ?? 0)} to go`
-                            : "Plays by itself. Everything else stays quiet"
+                            : b.want === "out"
+                              ? "Plays by itself. It should stay off the recording"
+                              : "Plays by itself. Everything else stays quiet"
                       : ""
                     : b.status}
                 </span>

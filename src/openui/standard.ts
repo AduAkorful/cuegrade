@@ -6,7 +6,7 @@ import type { Assertion, Receipt, Snapshot, TrackNo } from "@/domain/schemas";
 import { CATALOG, type EffectId, type SettingId, type Strength } from "@/engine/effects";
 import { kindOf, listed, mentions } from "@/engine/names";
 import { checkConfiguration, recordedTracks, evaluateRoute } from "@/engine/routes";
-import { compareLevel, isVoice, levelOf, quietVoice } from "@/engine/sound";
+import { aimOf, compareLevel, isVoice, levelOf, quietVoice } from "@/engine/sound";
 import { mixTrack, setWant, solos, wantOf, observed } from "@/engine/wishes";
 import type { OutOfReach } from "@/components/panels";
 
@@ -66,7 +66,10 @@ const NOT_IN_OBS = /\b(echo\w*|reverb\w*)\b/,
     ["noise", /\b(noise|noisy|hiss\w*|hum|humming|buzz\w*|fans?|static|suppression)\b/],
     ["gate", /\b(gate|keyboard (noise|clicks?)|breath\w*|background sounds?|between words)\b/],
     ["expander", /\bexpander\b/],
-    ["duck", /\b(duck\w*|(lower|quieter|down|dip) .*\b(when|while)\b.*\b(talk|speak|sing)\w*)\b/],
+    [
+      "duck",
+      /\b(duck\w*|(lower|quieter|down|dip|drop|fade|soft\w*|reduce|cut|less)\b.*\b(when|while|whenever)\b.*\b(talk|speak|sing|say)\w*|under (my|the|his|her|their) voice)\b/,
+    ],
     ["limiter", /\b(limit\w*|clip\w*|distort\w*|peak\w*|blow\w* out)\b/],
     ["compressor", /\b(compress\w*|even (out)?|uneven|consistent|shout\w*)\b/],
     ["lift", /\b(whisper\w*|quiet parts?|soft parts?)\b/],
@@ -77,6 +80,10 @@ const NOT_IN_OBS = /\b(echo\w*|reverb\w*)\b/,
   OFF =
     /\b(turn off|switch off|disable|take off|remove|get rid of|stop)\b.*\b(filter|removal|suppression|gate|expander|compress\w*|limiter|duck\w*)\b|\bstop (duck|gat|compress|limit)\w*/,
   WHY = /\b(why|where|what happened|can.?t (i )?hear|missing|silent)\b/,
+  // A question that asks for nothing to change: explained, never acted on.
+  QUESTION = /^\s*(what|what.?s|who|which|how|is|are|does|do|did|should|would|will|could)\b/,
+  ACT =
+    /\b(make|turn|put|add|remove|take|drop|keep|set(?! up)|lower|raise|mute|unmute|give|let|hide|fix|move|boost|cut|change|switch|get rid)\b/,
   APART = /\b(own|separate\w*|alone|isolat\w*|each|individual\w*)\b/,
   MIXED = /\b(one mix|one track|together|mixed|full mix)\b/;
 const NOT = /\b(without|no|not|never|nobody|don.?t|out|off|private|remove|drop|except|hide)\b/,
@@ -216,6 +223,31 @@ export function answerByRules(request: string, s: Scene): Answer {
       },
     };
   }
+  if (
+    QUESTION.test(t) &&
+    !ACT.test(t) &&
+    ![LOUD, TONE, ...EFFECT_WORDS.map(([, r]) => r)].some((r) => r.test(t)) &&
+    !outOfReach(t, ids.length > 0)
+  ) {
+    const id = ids[0];
+    if (!id) return ask("Cuegrade changes who is heard on each track, and how they sound.");
+    const bad = checkConfiguration(
+      s.snapshot,
+      s.assertions.filter((a) => a.sourceId === id),
+    ).some((c) => c.verdict !== "pass");
+    return {
+      panel: {
+        title: `How ${N(id)} is set up`,
+        about: id,
+        controls: bad
+          ? [
+              ["Why", id],
+              ["FixRoute", id],
+            ]
+          : [["Why", id]],
+      },
+    };
+  }
   const beyond = outOfReach(t, ids.length > 0);
   if (beyond) {
     const out = beyond,
@@ -259,7 +291,9 @@ export function answerByRules(request: string, s: Scene): Answer {
   }
   const wanted = EFFECT_WORDS.filter(([, r]) => r.test(t)).map(([e]) => e);
   if (wanted.length) {
-    const talker = src.find((x) => isVoice(x))?.id,
+    // "When Host talks" names the voice; "when I talk" means the first voice.
+    const talker =
+        ids.find((id) => isVoice(src.find((x) => x.id === id)!)) ?? src.find((x) => isVoice(x))?.id,
       // Ducking lowers one thing under a voice; the other filters go on whatever is named, or the voice.
       music =
         ids.find((id) => !isVoice(src.find((x) => x.id === id)!)) ??
@@ -283,17 +317,20 @@ export function answerByRules(request: string, s: Scene): Answer {
       };
   }
   if (LOUD.test(t) && voice) {
+    // Only what is meant to be heard is worth matching; a private channel is never the yardstick.
     const me = src.find((x) => x.id === voice)!,
+      heard = src.filter((x) => x.id === voice || wantOf(s.assertions, x.id, mix) !== "out"),
       against =
         ids.find((id) => id !== voice && levelOf(s.latest, id, mix)) ??
-        compareLevel(s.latest, me, src, mix)?.otherId;
+        compareLevel(s.latest, me, heard, mix)?.otherId,
+      aim = aimOf(request);
     if (!levelOf(s.latest, voice, mix) || !against)
       return {
         reply: `Record a check with ${N(voice)} on it first. Then its level can be measured against the others.`,
       };
     return {
       panel: {
-        title: `${N(voice)} next to ${N(against)}`,
+        title: aim ? `Turn ${N(voice)} ${aim}` : `${N(voice)} next to ${N(against)}`,
         about: voice,
         controls: TONE.test(t.replace(/\bsounds?\b/g, ""))
           ? [

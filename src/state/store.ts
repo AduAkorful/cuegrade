@@ -362,11 +362,10 @@ async function recordable(assertions: Assertion[]): Promise<boolean> {
   return false;
 }
 const noCapture = (undo?: () => void) =>
-  say(
-    "This sample has no recording of that setup, so it can’t be checked here. Connect your own OBS to do it for real.",
-    "info",
-    { undo, choices: [{ label: "Connect OBS", run: () => actions.open("connect") }] },
-  );
+  say("This sample was never recorded that way, so it can’t be checked here.", "info", {
+    undo,
+    choices: [{ label: "Connect OBS", run: () => actions.open("connect") }],
+  });
 
 /** The request before the one being answered. */
 let previous = "";

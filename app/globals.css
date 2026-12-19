@@ -607,7 +607,7 @@ h1:focus-visible {
 .lv,
 .sl {
   display: grid;
-  grid-template-columns: minmax(64px, 110px) minmax(0, 1fr) 72px;
+  grid-template-columns: minmax(64px, 110px) minmax(0, 1fr) minmax(72px, max-content);
   gap: 8px 14px;
   align-items: center;
   font-weight: 650;
@@ -652,6 +652,18 @@ h1:focus-visible {
   font-style: normal;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+/* Before the change, struck through, then after it. */
+.lv em s {
+  margin-right: 0.45em;
+  opacity: 0.6;
+  font-weight: 500;
+}
+.lv em s::after {
+  content: " →";
+  display: inline-block;
+  margin-left: 0.3em;
+  text-decoration: none;
 }
 input[type="range"] {
   appearance: none;
@@ -1560,6 +1572,10 @@ pre {
   .act {
     gap: 8px;
   }
+  /* A block with a button to press needs the room for it; the others give a little up. */
+  .pic:not(.many) .v:has(.act .b) {
+    flex-grow: 1.6;
+  }
   .act p {
     display: none;
   }
@@ -1583,7 +1599,7 @@ pre {
   }
   .lv,
   .sl {
-    grid-template-columns: 62px minmax(0, 1fr) 62px;
+    grid-template-columns: 62px minmax(0, 1fr) minmax(62px, max-content);
     gap: 4px 8px;
   }
   .rows {
@@ -2582,5 +2598,52 @@ pre {
   }
   .code header {
     flex-direction: column;
+  }
+}
+
+/* A few requests to try, in the bar above the box. */
+.ans.tries {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 4px;
+}
+.ans.tries span {
+  color: var(--low);
+  font-size: 15px;
+  font-weight: 600;
+  margin-right: 4px;
+}
+.ans.tries button {
+  margin: 0;
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  animation: fill 0.4s ease-out backwards;
+}
+.ans.tries button:nth-of-type(2) {
+  animation-delay: 0.08s;
+}
+.ans.tries button:nth-of-type(3) {
+  animation-delay: 0.16s;
+}
+.ans.tries button:hover {
+  border-color: var(--say);
+  background: #ffffff10;
+}
+@media (max-width: 760px) {
+  .ans.tries {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+  .ans.tries button {
+    flex: none;
   }
 }

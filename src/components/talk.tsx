@@ -82,6 +82,13 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
     (!r || (r === seen && !r.choices && r.tone !== "bad"))
       ? all
       : [];
+  // With nothing else to say, a few requests sit in the bar, never over a block.
+  const tries =
+    v && !r && !s.panel && !busy && !tips.length && !s.busy
+      ? [...new Set([...ranked, ...ideas(currentScene())])]
+          .filter((t) => !said.some((x) => sameWords(x, t)))
+          .slice(0, 3)
+      : [];
   const pick = (run: () => void) => () => {
     actions.dismiss();
     run();
@@ -123,7 +130,16 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
               </button>
             ))}
           </div>
-        ) : r?.choices ? (
+        ) : tries.length ? (
+          <div className="ans tries">
+            <span>Try</span>
+            {tries.map((t) => (
+              <button type="button" key={t} onClick={() => ask(t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+        ) : r?.choices && r.choices.length > 1 ? (
           <div className="ideas q">
             <p>
               {r.text}
@@ -151,6 +167,12 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
                 <small> {s.gen.note}</small>
               ) : null}
             </p>
+            {/* One way on sits in the bar, like any reply, so it never covers a block. */}
+            {r.choices?.map((c) => (
+              <button type="button" key={c.label} onClick={pick(c.run)}>
+                {c.label}
+              </button>
+            ))}
             {r.undo && (
               <button type="button" onClick={r.undo}>
                 Undo

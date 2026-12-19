@@ -66,7 +66,7 @@ test("output that can't be repaired falls back to rules, and says so", async ({ 
   const seen = await mock(page, () => ({ text: "Sorry, I can't do that." }));
   await interview(page);
   await say(page, "keep talkback and music out");
-  await expect(answer(page)).toContainText(/safety checks|no recording of that setup/);
+  await expect(answer(page)).toContainText(/safety checks|never recorded that way/);
   expect(seen).toHaveLength(2);
 });
 test("a provider outage falls back to rules, and says so", async ({ page }) => {

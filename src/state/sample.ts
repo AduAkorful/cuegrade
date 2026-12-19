@@ -79,6 +79,9 @@ export interface Sample {
     leak: string;
     missingNote: string;
     leakNote: string;
+    /** The sources the two notes are about. Any other source gets the general wording. */
+    missingWho: string;
+    leakWho: string;
     fixTitle: string;
     fixNote: string;
   };
@@ -103,6 +106,8 @@ export const SAMPLES: Sample[] = [
       leak: "Someone’s listening in.",
       missingNote: "Your guest was talking here.",
       leakNote: "Your producer’s private channel.",
+      missingWho: "Guest",
+      leakWho: "Talkback",
       fixTitle: "They were only in your headphones.",
       fixNote: "You heard every word. OBS didn’t record any of it.",
     },
@@ -124,6 +129,8 @@ export const SAMPLES: Sample[] = [
       leak: "Your private call is in here.",
       missingNote: "Your game was playing here.",
       leakNote: "Your friend thinks this is private.",
+      missingWho: "Game",
+      leakWho: "Discord",
       fixTitle: "OBS wasn’t recording it.",
       fixNote: "You can hear the game on your PC, but in OBS it isn’t ticked for any recording track.",
     },

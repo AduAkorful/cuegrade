@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { create } from "zustand";
 import type { Receipt, Tone, TrackNo } from "@/domain/schemas";
 import { checkConfiguration } from "@/engine/routes";
-import { aimOf, compareLevel, gainRoom, isVoice, levelOf, startGain } from "@/engine/sound";
+import { aimOf, amountOf, compareLevel, gainRoom, isVoice, levelOf, startGain } from "@/engine/sound";
 import { wantOf } from "@/engine/wishes";
 import {
   CATALOG,
@@ -196,16 +196,20 @@ export function Level({
 }) {
   const v = useView(),
     draft = useDraft((s) => s[id]?.gainDb),
-    src = v?.blocks.map((b) => b.source) ?? [],
+    // A source meant to stay off the recording is never what a level is matched to.
+    src = v?.blocks.filter((b) => b.id === id || b.want !== "out").map((b) => b.source) ?? [],
     me = src.find((x) => x.id === id),
     mix = v?.mix ?? 1,
     r = v?.latest ?? null,
-    // The words of the request this panel answers: "too loud" starts turned down, "too quiet" turned up.
-    aim = useStore((s) => (s.panel ? aimOf(s.gen.request) : null));
+    // The words of the request this panel answers: "too loud" starts turned down, "too quiet" turned up,
+    // and a size in dB is taken as said.
+    request = useStore((s) => (s.panel ? s.gen.request : "")),
+    aim = aimOf(request),
+    amount = amountOf(request);
   const pick = against && me ? src.filter((x) => x.id === id || x.id === against) : src,
     adv = me ? (compareLevel(r, me, pick, mix) ?? compareLevel(r, me, src, mix)) : null,
     heard = me && adv ? levelOf(r, id, mix) : null,
-    start = adv && heard ? startGain(adv, aim, gainRoom(me!, heard)) : 0,
+    start = adv && heard ? startGain(adv, aim, gainRoom(me!, heard), amount) : 0,
     ok = !!adv;
   useEffect(() => {
     if (!ok) return;
@@ -230,7 +234,11 @@ export function Level({
             : `${me.name} was recorded ${Math.abs(gap)} dB ${gap > 0 ? "quieter" : "louder"} than ${o}.`}
           {aim === "down" && gap >= 2 ? " It’s already the quieter of the two." : ""}
           {aim === "up" && gap <= -2 ? " It’s already the louder of the two." : ""}
-          {adv.limited && aim !== "down" ? " It can’t go all the way up without distorting." : ""}
+          {aim === "up" && room < 1
+            ? ` ${me.name} can’t go any louder without distorting.`
+            : adv.limited && aim !== "down"
+              ? " It can’t go all the way up without distorting."
+              : ""}
         </p>
         <div className="dials">
           {/* Solid is what was recorded; the stripes are what this change adds or takes off. */}
@@ -245,7 +253,10 @@ export function Level({
                 }}
               />
             </div>
-            <em>{dB(Math.round(mine.rms + gain))}</em>
+            <em>
+              {Math.round(gain) !== 0 && <s>{dB(Math.round(mine.rms)).replace(/\s*dB$/, "")}</s>}
+              {dB(Math.round(mine.rms + gain))}
+            </em>
             <span>{o}</span>
             <div>
               <i style={{ width: width(other.rms) }} />

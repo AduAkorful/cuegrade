@@ -64,22 +64,32 @@ export const quietVoice = (r: Receipt | null, sources: AudioSource[], track: Tra
 export function aimOf(request: string): "up" | "down" | null {
   const t = request.toLowerCase();
   if (
-    /\b(too (loud|hot|much)|turn \w+( \w+)? down|(make|keep) \w+( \w+)? (quieter|softer)|lower|less loud|reduce|clipping|distort\w*)\b/.test(
+    /\b(too (loud|hot|much)|turn (\w+ ){0,2}down|down by|quieter|softer|lower|less loud|reduce|clipping|distort\w*)\b/.test(
       t,
     )
   )
     return "down";
   if (
-    /\b(too (quiet|low|soft)|turn \w+( \w+)? up|(make|keep) \w+( \w+)? louder|boost|raise|can'?t hear|barely hear)\b/.test(
-      t,
-    )
+    /\b(too (quiet|low|soft)|turn (\w+ ){0,2}up|up by|louder|boost|raise|can'?t hear|barely hear)\b/.test(t)
   )
     return "up";
   return null;
 }
-/** Where a level control starts: what was asked for, or else bringing a quiet source up to the other. */
-export function startGain(a: LevelAdvice, aim: "up" | "down" | null, room: number): number {
+/** A size in dB the request names, such as "down 6 dB". */
+export function amountOf(request: string): number | null {
+  const m = /(\d+(?:\.\d+)?)\s*(?:db|decibels?)\b/i.exec(request);
+  return m ? Number(m[1]) : null;
+}
+/** Where a level control starts: the size asked for, or what was asked for, or else bringing a quiet source up to the other. */
+export function startGain(
+  a: LevelAdvice,
+  aim: "up" | "down" | null,
+  room: number,
+  amount: number | null = null,
+): number {
   const match = Math.round(a.gapDb);
+  if (amount !== null && aim)
+    return aim === "down" ? -Math.min(12, amount) : Math.max(0, Math.min(amount, room));
   if (aim === "down") return Math.max(-12, match <= -1 ? match : -3);
   if (aim === "up") return match >= 1 ? a.gainDb : Math.max(0, Math.min(3, Math.floor(room)));
   return a.gainDb;

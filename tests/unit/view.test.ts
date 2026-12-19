@@ -3,7 +3,7 @@ import { contractHash } from "@/domain/hash";
 import type { Assertion, Receipt, Snapshot } from "@/domain/schemas";
 import { answerByRules, type Scene } from "@/openui/standard";
 import { huesFor, mentions } from "@/engine/names";
-import { aimOf, compareLevel, quietVoice, startGain } from "@/engine/sound";
+import { aimOf, amountOf, compareLevel, quietVoice, startGain } from "@/engine/sound";
 import { draftFrom, mixTrack, setWant, solos, wantOf } from "@/engine/wishes";
 import { SAMPLES, recheck, sampleContract, sampleOrder } from "@/state/sample";
 import { buildView, describe as say, headline, instruct, spans, type Input } from "@/state/view";
@@ -282,6 +282,20 @@ describe("which way a level goes", () => {
     expect(startGain(advice(12), "up", 20)).toBe(12);
     expect(startGain(advice(-4), "up", 20)).toBe(3);
     expect(startGain(advice(-4), "up", 1.5)).toBe(1);
+  });
+  it("takes a size in dB as said, still within headroom and the slider", () => {
+    for (const [t, n] of [
+      ["Turn the music down 6 dB", 6],
+      ["up by 2.5 decibels", 2.5],
+      ["make it louder", null],
+    ] as const)
+      expect(amountOf(t), t).toBe(n);
+    expect(aimOf("louder")).toBe("up");
+    expect(aimOf("a bit quieter please")).toBe("down");
+    expect(startGain(advice(-4), "down", 10, 6)).toBe(-6);
+    expect(startGain(advice(-4), "down", 10, 30)).toBe(-12);
+    expect(startGain(advice(8), "up", 4, 6)).toBe(4);
+    expect(startGain(advice(8), null, 20, 6)).toBe(8);
   });
   it("keeps the old advice when the words give no direction", () => {
     expect(startGain(advice(12), null, 20)).toBe(12);
