@@ -10,7 +10,7 @@ _The proof screen, running against a disposable OBS. Each block lights up only i
 
 ## Try it in two minutes
 
-You don't need OBS or a key. Open the online demo at **https://cuegrade-rho.vercel.app**, or run the three commands under [Quick start](#quick-start) and open http://127.0.0.1:4310, then pick a sample. The answers in the samples are real model output, recorded against a real OBS.
+You don't need OBS or a key. Open the online demo at **https://getcuegrade.vercel.app**, or run the three commands under [Quick start](#quick-start) and open http://127.0.0.1:4310, then pick a sample. The answers in the samples are real model output, recorded against a real OBS.
 
 Whatever you type in the online demo goes to the AI live. **Connect OBS** reaches the OBS on your own computer straight from your browser, which may ask you to allow it first.
 

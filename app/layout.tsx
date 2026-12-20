@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
 import "./globals.css";
+import { DEMO, SITE } from "@/demo";
 const archivo = Archivo({
   subsets: ["latin", "latin-ext"],
   axes: ["wdth"],
@@ -13,7 +14,7 @@ const title = "Cuegrade: know it’s on the recording",
 // The card's picture comes from app/opengraph-image.jpg and app/twitter-image.jpg.
 const site = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 export const metadata: Metadata = {
-  metadataBase: new URL(site ? `https://${site}` : "http://127.0.0.1:4310"),
+  metadataBase: new URL(DEMO ? SITE : site ? `https://${site}` : "http://127.0.0.1:4310"),
   title,
   description,
   openGraph: { title, description, siteName: "Cuegrade", type: "website" },
