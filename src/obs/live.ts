@@ -177,7 +177,9 @@ export class LiveObs {
       if (code === 4009 || code === 4008)
         throw new AppError(
           "AUTH_FAILED",
-          "OBS rejected that password. Copy it from Tools → WebSocket Server Settings → Show Connect Info.",
+          password
+            ? "OBS rejected that password. Copy it from Tools → WebSocket Server Settings → Show Connect Info."
+            : "OBS asks for a password. Copy it from Tools → WebSocket Server Settings → Show Connect Info.",
           true,
           401,
         );

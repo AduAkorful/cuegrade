@@ -430,7 +430,7 @@ export function App() {
                       className="link"
                       onClick={() => (live ? void actions.disconnect() : actions.home())}
                     >
-                      {live ? "Disconnect" : "Start over"}
+                      {live && !s.stale ? "Disconnect" : "Start over"}
                     </button>
                   </>
                 )}
