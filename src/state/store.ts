@@ -350,6 +350,20 @@ const can = (a: Answer): boolean => {
     )
   );
 };
+/** A recorded answer whose setup was never recorded would lead nowhere in a sample, so it isn't offered. */
+const led = new Map<string, boolean>();
+export function followable(request: string): boolean {
+  const s = get();
+  if (s.mode !== "fixture" || !s.snapshot) return true;
+  const key = `${s.snapshot.configHash} ${contractHash(s.assertions)} ${request}`,
+    known = led.get(key);
+  if (known !== undefined) return known;
+  const r = replayFor(request, s.snapshot.configHash),
+    g = r && guard(r.program, schema, contextFor(false), named(request, s.snapshot.sources)),
+    ok = !g || (g.ok && (!g.requirements.length || can({ requirements: g.requirements })));
+  led.set(key, ok);
+  return ok;
+}
 /** A sample can only check setups that were really recorded. */
 async function recordable(assertions: Assertion[]): Promise<boolean> {
   const s = get();
@@ -361,14 +375,18 @@ async function recordable(assertions: Assertion[]): Promise<boolean> {
   }
   return false;
 }
-const noCapture = (undo?: () => void) =>
-  say("This sample was never recorded that way, so it can’t be checked here.", "info", {
+const noCapture = (
+  undo?: () => void,
+  text = "This sample was never recorded that way, so it can’t be checked here.",
+) =>
+  say(text, "info", {
     undo,
     choices: [{ label: "Connect OBS", run: () => actions.open("connect") }],
   });
 
 /** The request before the one being answered. */
 let previous = "";
+let toldRules = false;
 let abort: AbortController | null = null,
   poll: ReturnType<typeof setInterval> | null = null,
   reading = false,
@@ -655,12 +673,19 @@ export const actions = {
     if (!ops.length) return actions.closePanel();
     if (s.mode === "fixture") {
       const only = e?.sound;
+      if (!only)
+        return noCapture(
+          undefined,
+          "This sample was never recorded with a sound change, so it can’t be heard here. The game stream sample was.",
+        );
       if (
-        !only ||
         ops.some((o) => o.field !== "volume" && o.field !== "tone") ||
         ops.some((o) => nameOf(o.sourceId) !== only.source)
       )
-        return noCapture();
+        return noCapture(
+          undefined,
+          `In this sample only ${only.source}’s level and tone were recorded again, so this can’t be heard here.`,
+        );
       const real = ops.map((o) =>
         o.field === "volume"
           ? { ...o, after: only.volumeDb }
@@ -675,7 +700,10 @@ export const actions = {
           ? say(
               "In this sample the tone was recorded after the level was raised. Level it first, then shape the tone.",
             )
-          : noCapture();
+          : noCapture(
+              undefined,
+              `In this sample ${only.source} was recorded again only once everything else was fixed. Fix the other blocks first, then try this again.`,
+            );
     }
     await change(
       ops,
@@ -1121,12 +1149,18 @@ async function generate(request: string) {
     void settle(program(answerByRules(request, scene())), "rules", request, { note, problems });
   const replay = s.mode === "fixture" ? replayFor(request, s.snapshot!.configHash) : null;
   if (replay && settle(replay.program, "replay", request, { model: replay.model, ms: replay.ms })) return;
-  if (!s.caps?.model)
+  if (!s.caps?.model) {
+    // Said in full once; after that a few words still own up to who answered.
+    const first = !toldRules;
+    toldRules = true;
     return rules(
-      DEMO
-        ? "This online demo doesn’t call the AI, so simple rules matched your words. Run Cuegrade on your computer with a key for live answers."
-        : "No AI model is set up on this copy, so simple rules matched your words.",
+      !first
+        ? "Matched by simple rules, not the AI."
+        : DEMO
+          ? "This online demo doesn’t call the AI, so simple rules matched your words. Run Cuegrade on your computer with a key for live answers."
+          : "No AI model is set up on this copy, so simple rules matched your words.",
     );
+  }
   let repair: { program: string; problems: string[] } | undefined;
   set({ gen: { ...noGen, status: "working", request, source: "live", sent: ctx } });
   for (let attempt = 0; attempt < 2; attempt++) {

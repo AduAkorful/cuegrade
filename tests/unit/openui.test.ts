@@ -182,6 +182,48 @@ describe("answers by rules", () => {
       0,
     );
   });
+  it("answers a yes-or-no question without changing the goal", () => {
+    const s = scenes[0]![1];
+    for (const t of [
+      "can the audience hear talkback?",
+      "does Guest get recorded?",
+      "has Music got its own track?",
+    ]) {
+      const a = answerByRules(t, s);
+      expect(a.requirements, t).toBeUndefined();
+      expect(g(program(a), context(s)).problems, t).toEqual([]);
+    }
+    expect(answerByRules("what is talkback?", s).reply).toMatch(/private line/);
+    expect(answerByRules("is everything okay?", s).reply).toMatch(/^Not yet\. Guest isn’t on the recording/);
+    expect(answerByRules("is everything okay?", scenes[1]![1]).reply).toMatch(/^Yes/);
+  });
+  it("reads a size in dB, signed or not, as a level change", () => {
+    const s = scenes[1]![1];
+    for (const [t, who, title] of [
+      ["Host +4.5 dB", "Host", "Turn Host up"],
+      ["make the music -6dB", "Music", "Turn Music down"],
+      ["lower the guest by 2 decibels", "Guest", "Turn Guest down"],
+    ] as const) {
+      const a = answerByRules(t, s);
+      expect(a.panel?.controls[0]?.slice(0, 2), t).toEqual(["Level", named(s, who)]);
+      expect(a.panel?.title, t).toBe(title);
+    }
+    expect(answerByRules("turn the music down to -20 dB", s).panel?.controls).toEqual([
+      ["Setting", named(s, "Music"), "volume", -20],
+    ]);
+  });
+  it("sends a quiet or muffled why to the level or tone, and a missing one to the route", () => {
+    const s = scenes[0]![1];
+    expect(answerByRules("why is my host so quiet", s).panel?.controls[0]?.[0]).toBe("Level");
+    expect(answerByRules("why can't I hear my guest?", s).panel?.title).toBe(
+      "Why Guest isn’t on the recording",
+    );
+  });
+  it("does the half of a request OBS can do", () => {
+    const s = scenes[1]![1],
+      c = answerByRules("remove the background noise from the guest and fix the echo", s).panel?.controls;
+    expect(c?.map((x) => x[0])).toEqual(["CantDo", "Effect"]);
+  });
   it("names the direction in a level title, and never measures against a private channel", () => {
     const s = scenes[0]![1],
       a = answerByRules("Turn the music down 6 dB", s);

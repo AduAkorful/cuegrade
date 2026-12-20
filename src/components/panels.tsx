@@ -232,8 +232,8 @@ export function Level({
           {Math.abs(gap) < 2
             ? `${me.name} was recorded about as loud as ${o}.`
             : `${me.name} was recorded ${Math.abs(gap)} dB ${gap > 0 ? "quieter" : "louder"} than ${o}.`}
-          {aim === "down" && gap >= 2 ? " It’s already the quieter of the two." : ""}
-          {aim === "up" && gap <= -2 ? " It’s already the louder of the two." : ""}
+          {aim === "down" && gap >= 2 ? " It’s already the quieter of the two, so this widens the gap." : ""}
+          {aim === "up" && gap <= -2 ? " It’s already the louder of the two, so this widens the gap." : ""}
           {aim === "up" && room < 1
             ? ` ${me.name} can’t go any louder without distorting.`
             : adv.limited && aim !== "down"
@@ -369,16 +369,16 @@ export function ToneControl({
           ).map(([name, n]) => (
             <span key={name}>
               {name}
-              {Math.round(n) !== 0 && <b>{signed(Math.round(n))}</b>}
+              <b>{signed(Math.round(n))}</b>
             </span>
           ))}
         </div>
         <div className="dials">
           {(
             [
-              ["low", "Low"],
-              ["mid", "Mid"],
-              ["high", "High"],
+              ["low", "Bass"],
+              ["mid", "Mids"],
+              ["high", "Treble"],
             ] as const
           ).map(([k, label]) => (
             <Slider

@@ -34,7 +34,8 @@ export function Headline({
   asked: string | null;
   top: RefObject<HTMLHeadingElement | null>;
 }) {
-  const said = asked ?? text;
+  // Typed and generated words use straight apostrophes; the page's own use curly ones.
+  const said = (asked ?? text).replace(/(\w)'(\w)/g, "$1’$2");
   useLayoutEffect(() => {
     if (asked) scrollTo({ top: 0, behavior: "instant" });
     const h = top.current,

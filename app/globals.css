@@ -1643,9 +1643,6 @@ pre {
   .next {
     margin-left: auto;
   }
-  .asking .talk {
-    display: none;
-  }
   .foot {
     gap: 10px;
   }
@@ -1920,6 +1917,11 @@ pre {
   font-size: 15px;
   color: var(--low);
 }
+.bar .say p .link {
+  min-height: 0;
+  margin-left: 0.6em;
+  font: inherit;
+}
 .bar .bs {
   flex: none;
   align-items: center;
@@ -1989,7 +1991,12 @@ pre {
   .plan > p {
     display: block;
   }
+  /* With an answer open, the box for a follow-up stays at the end of the page, under the answer's buttons. */
   .stage:has(.bar) ~ .foot {
+    position: static;
+    padding-top: 4px;
+  }
+  .stage:has(.bar) ~ .foot > :not(.talk) {
     display: none;
   }
   .bar {
@@ -2136,10 +2143,11 @@ pre {
 .head h1.asked > span {
   animation: none;
 }
+/* Small enough that a rising word never crosses the line under it. */
 @keyframes word {
   from {
-    translate: 0 0.7em;
-    rotate: 5deg;
+    translate: 0 0.25em;
+    rotate: 3deg;
     opacity: 0;
   }
 }
@@ -2631,9 +2639,33 @@ pre {
 .ans.tries button:nth-of-type(3) {
   animation-delay: 0.16s;
 }
-.ans.tries button:hover {
+.ans.tries button:hover,
+.ans .opts .c:hover {
   border-color: var(--say);
   background: #ffffff10;
+}
+.ans.pick {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.ans .opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.ans .opts button {
+  margin: 0;
+}
+.ans .opts .c {
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font-size: 15px;
+  text-decoration: none;
+  animation: fill 0.4s ease-out backwards;
 }
 @media (max-width: 760px) {
   .ans.tries {
@@ -2642,6 +2674,8 @@ pre {
     scrollbar-width: none;
     margin-inline: -16px;
     padding-inline: 16px;
+    /* The last chip fades out, so the row reads as one that scrolls. */
+    mask-image: linear-gradient(90deg, #000 82%, transparent);
   }
   .ans.tries button {
     flex: none;

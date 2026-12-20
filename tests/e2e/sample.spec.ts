@@ -103,7 +103,7 @@ test("plain requests work without a model, and say so", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.locator(".code")).toHaveCount(0);
   await btn(page, "Make Host sound warmer").click();
-  await title(page, "Warm up Host's voice");
+  await title(page, "Warm up Host’s voice");
   await btn(page, "Close").click();
   await say(page, "make it good");
   await expect(answer(page)).toContainText("I’m not sure what you want changed.");

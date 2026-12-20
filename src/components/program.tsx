@@ -6,7 +6,7 @@ import { actions, useStore, useView } from "@/state/store";
 
 export const BY = {
   live: "Written by",
-  replay: "Recorded earlier from",
+  replay: "A real AI answer, recorded earlier from",
   rules: "Made by simple rules, no AI",
   button: "Opened by a button, no AI",
 } as const;

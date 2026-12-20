@@ -83,7 +83,25 @@ function Bar({
   return (
     <div className="bar">
       <div className="say" aria-live="polite">
-        {r && !r.choices && r.tone !== "bad" && <p>{r.text}</p>}
+        {/* A reply to a button here is said here, with its one way on, so no button is ever silent. */}
+        {r && r.tone !== "bad" && !(r.choices && r.choices.length > 1) && (
+          <p>
+            {r.text}
+            {r.choices?.map((c) => (
+              <button
+                type="button"
+                className="link"
+                key={c.label}
+                onClick={() => {
+                  actions.dismiss();
+                  c.run();
+                }}
+              >
+                {c.label}
+              </button>
+            ))}
+          </p>
+        )}
         {s.gen.note && s.gen.source === "rules" && s.gen.note !== r?.text && <small>{s.gen.note}</small>}
         {inBar && <Answer />}
       </div>
@@ -163,7 +181,7 @@ function Act({ b, v }: { b: Block; v: View }) {
           <>
             <button className="b" disabled={off} onClick={() => void actions.fix(b.id)}>
               {b.status === "Not set up the way you want"
-                ? "Set it up"
+                ? `Fix ${b.name}`
                 : b.want === "in"
                   ? `Put ${b.name} back`
                   : "Take it off"}

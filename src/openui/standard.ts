@@ -58,7 +58,8 @@ const TONES: [RegExp, [number, number, number]][] = [
   [/boomy|muddy/, [-6, 0, 1]],
   [/./, [5, 0, -4]],
 ];
-const LOUD = /\b(quiet\w*|loud\w*|volume|level\w*|balance\w*|drown\w*|turn .*(up|down)|too (low|soft))\b/,
+const LOUD =
+    /\b(quiet\w*|loud\w*|volume|level\w*|balance\w*|drown\w*|turn .*(up|down)|too (low|soft))\b|\d(?:\.\d+)?\s*(?:db|decibels?)\b/,
   TONE =
     /\b(warm\w*|bass\w*|deep\w*|tone|eq|equali[sz]\w*|bright\w*|crisp\w*|harsh\w*|thin|tinny|muffled|boomy|muddy|dull|radio|sounds?|clearer)\b/;
 const NOT_IN_OBS = /\b(echo\w*|reverb\w*)\b/,
@@ -81,7 +82,8 @@ const NOT_IN_OBS = /\b(echo\w*|reverb\w*)\b/,
     /\b(turn off|switch off|disable|take off|remove|get rid of|stop)\b.*\b(filter|removal|suppression|gate|expander|compress\w*|limiter|duck\w*)\b|\bstop (duck|gat|compress|limit)\w*/,
   WHY = /\b(why|where|what happened|can.?t (i )?hear|missing|silent)\b/,
   // A question that asks for nothing to change: explained, never acted on.
-  QUESTION = /^\s*(what|what.?s|who|which|how|is|are|does|do|did|should|would|will|could)\b/,
+  QUESTION =
+    /^\s*(what|what.?s|who|which|how|is|isn.?t|are|aren.?t|does|doesn.?t|do|did|should|would|will|could|can|has|have|am i)\b/,
   ACT =
     /\b(make|turn|put|add|remove|take|drop|keep|set(?! up)|lower|raise|mute|unmute|give|let|hide|fix|move|boost|cut|change|switch|get rid)\b/,
   APART = /\b(own|separate\w*|alone|isolat\w*|each|individual\w*)\b/,
@@ -151,6 +153,16 @@ function whoApart(request: string, src: Snapshot["sources"], all: string[]): str
     before = named(parts.slice(0, Math.max(0, i)).join(" , "));
   return here.length && here.every((id) => before.includes(id)) ? here : all;
 }
+/** What a kind of source is, said when someone asks. */
+const WHAT: Record<string, (n: string) => string> = {
+  crew: (n) =>
+    `${n} is the private line between you and your producer. You hear it; the recording shouldn’t.`,
+  call: (n) => `${n} is your private call. You hear your friends; the recording shouldn’t.`,
+  guest: (n) => `${n} is your guest’s voice.`,
+  music: (n) => `${n} is the music bed under the voices.`,
+  game: (n) => `${n} is the game’s own sound.`,
+  voice: (n) => `${n} is a microphone.`,
+};
 const OUT_TITLE: Record<OutOfReach, string> = {
   reverb: "No reverb in OBS",
   echo: "Echo comes from the room",
@@ -192,7 +204,28 @@ export function answerByRules(request: string, s: Scene): Answer {
       : { reply: `${prompt} Try naming a source, such as ${listed(src.slice(0, 2).map((x) => x.name))}.` };
   };
   const voice = ids.find((id) => isVoice(src.find((x) => x.id === id)!)) ?? ids[0] ?? src.find(isVoice)?.id;
-  if (WHY.test(t) && ids[0]) {
+  const effectsIn = (): { wanted: EffectId[]; controls: Control[] } => {
+    const wanted = EFFECT_WORDS.filter(([, r]) => r.test(t)).map(([e]) => e);
+    // "When Host talks" names the voice; "when I talk" means the first voice.
+    const talker =
+        ids.find((id) => isVoice(src.find((x) => x.id === id)!)) ?? src.find((x) => isVoice(x))?.id,
+      // Ducking lowers one thing under a voice; the other filters go on whatever is named, or the voice.
+      music =
+        ids.find((id) => !isVoice(src.find((x) => x.id === id)!)) ??
+        src.find((x) => kindOf(x)?.key === "music")?.id,
+      // "Remove the noise and add a gate" is two wishes; each part says on or off for itself.
+      parts = t.split(/[,.;]|\band\b|\bbut\b/);
+    const controls = wanted.flatMap((e): Control[] => {
+      const id = e === "duck" ? music : voice,
+        words = EFFECT_WORDS.find(([x]) => x === e)![1],
+        strength = OFF.test(parts.find((x) => words.test(x)) ?? t) ? "off" : "medium";
+      if (!id || (e === "duck" && !talker)) return [];
+      return [e === "duck" ? ["Effect", id, e, strength, talker!] : ["Effect", id, e, strength]];
+    });
+    return { wanted, controls };
+  };
+  const gone = /\b(missing|silent|can.?t (i )?hear|where)\b/.test(t);
+  if (WHY.test(t) && ids[0] && (gone || !(LOUD.test(t) || TONE.test(t.replace(/\bsounds?\b/g, ""))))) {
     const id = ids[0],
       mine = s.assertions.filter((a) => a.sourceId === id),
       // Asking why is a wish of its own when all we have is what OBS happens to do: the opposite of that.
@@ -208,11 +241,20 @@ export function answerByRules(request: string, s: Scene): Answer {
             },
           ]
         : [],
-      bad = checkConfiguration(s.snapshot, asking.length ? asking : mine).some((c) => c.verdict !== "pass");
+      bad = checkConfiguration(s.snapshot, asking.length ? asking : mine).some((c) => c.verdict !== "pass"),
+      wants = wantOf(
+        asking.length ? [...s.assertions.filter((a) => a.sourceId !== id), ...asking] : s.assertions,
+        id,
+        mix,
+      );
     return {
       ...(asking.length ? { requirements: asking } : {}),
       panel: {
-        title: bad ? `${N(id)} doesn’t match what you want` : `How ${N(id)} is set up`,
+        title: bad
+          ? wants === "out"
+            ? `Why ${N(id)} is on the recording`
+            : `Why ${N(id)} isn’t on the recording`
+          : `How ${N(id)} is set up`,
         about: id,
         controls: bad
           ? [
@@ -230,12 +272,34 @@ export function answerByRules(request: string, s: Scene): Answer {
     !outOfReach(t, ids.length > 0)
   ) {
     const id = ids[0];
-    if (!id) return ask("Cuegrade changes who is heard on each track, and how they sound.");
+    if (!id) {
+      const checks = checkConfiguration(s.snapshot, s.assertions),
+        off = src.filter((x) =>
+          checks.some((c) => c.verdict === "fail" && c.assertionId.startsWith(`${x.id}:t`)),
+        );
+      if (
+        !/\b(ok|okay|alright|all right|good|fine|right|wrong|ready|working|set|everything|anything)\b/.test(t)
+      )
+        return ask("Cuegrade changes who is heard on each track, and how they sound.");
+      if (!off.length) return { reply: "Yes. Every source is set up the way you asked." };
+      return {
+        reply: `Not yet. ${listed(
+          off.map((x) =>
+            wantOf(s.assertions, x.id, mix) === "out"
+              ? `${x.name} is on the recording`
+              : `${x.name} isn’t on the recording`,
+          ),
+        )}. Press the button on ${off.length > 1 ? "each block" : "its block"} to fix it.`,
+      };
+    }
     const bad = checkConfiguration(
-      s.snapshot,
-      s.assertions.filter((a) => a.sourceId === id),
-    ).some((c) => c.verdict !== "pass");
+        s.snapshot,
+        s.assertions.filter((a) => a.sourceId === id),
+      ).some((c) => c.verdict !== "pass"),
+      kind = kindOf(src.find((x) => x.id === id)!)?.key,
+      what = /^\s*(what|who)\b/.test(t) && kind ? WHAT[kind]?.(N(id)) : undefined;
     return {
+      ...(what ? { reply: what } : {}),
       panel: {
         title: `How ${N(id)} is set up`,
         about: id,
@@ -251,11 +315,13 @@ export function answerByRules(request: string, s: Scene): Answer {
   const beyond = outOfReach(t, ids.length > 0);
   if (beyond) {
     const out = beyond,
-      id = out === "reverb" || out === "echo" ? voice : undefined;
+      id = out === "reverb" || out === "echo" ? voice : undefined,
+      // "Remove the noise and fix the echo": the half OBS can do is still done.
+      also = id ? effectsIn().controls : [];
     return {
       panel: {
-        title: OUT_TITLE[out],
-        controls: [id ? ["CantDo", out, id] : ["CantDo", out]],
+        title: also.length ? "Cleaning up the sound" : OUT_TITLE[out],
+        controls: [id ? ["CantDo", out, id] : ["CantDo", out], ...also],
       },
     };
   }
@@ -263,7 +329,9 @@ export function answerByRules(request: string, s: Scene): Answer {
   const ms = /(-?\d+)\s*(ms\b|millisec)/.exec(t),
     side = /\b(?:to|on) the (left|right)\b|\b(cent(?:re|er))\b/.exec(t),
     mute = /\b(un)?mute\b/.exec(t),
-    to = /\b(?:volume|level|fader)\b.*?\b(?:to|at)\s+(-?\d+(?:\.\d+)?)\s*db\b/.exec(t);
+    to =
+      /\b(?:volume|level|fader)\b.*?\b(?:to|at)\s+([-−]?\d+(?:\.\d+)?)\s*db\b/.exec(t) ??
+      /\b(?:down|up|set|put|bring|turn)\b.*?\bto\s+([-−]?\d+(?:\.\d+)?)\s*(?:db|decibels?)\b/.exec(t);
   // "Everything" and "except" widen or flip the named sources, so they are never guessed from the names alone.
   const except = /\b(?:except|other than|apart from|besides|but not|but)\b/.test(t),
     every = /\b(?:everything|every source|all (?:the |of the )?(?:sources|sounds|audio|inputs))\b/.test(t),
@@ -274,7 +342,7 @@ export function answerByRules(request: string, s: Scene): Answer {
   if (targets[0] && (ms || side || mute || to)) {
     const controls: Control[] = targets.map((id): Control =>
       to
-        ? ["Setting", id, "volume", Number(to[1])]
+        ? ["Setting", id, "volume", Number(to[1]!.replace("−", "-"))]
         : mute
           ? ["Setting", id, "mute", mute[1] ? 0 : 1]
           : ms
@@ -289,24 +357,9 @@ export function answerByRules(request: string, s: Scene): Answer {
       },
     };
   }
-  const wanted = EFFECT_WORDS.filter(([, r]) => r.test(t)).map(([e]) => e);
+  const { wanted, controls: effects } = effectsIn();
   if (wanted.length) {
-    // "When Host talks" names the voice; "when I talk" means the first voice.
-    const talker =
-        ids.find((id) => isVoice(src.find((x) => x.id === id)!)) ?? src.find((x) => isVoice(x))?.id,
-      // Ducking lowers one thing under a voice; the other filters go on whatever is named, or the voice.
-      music =
-        ids.find((id) => !isVoice(src.find((x) => x.id === id)!)) ??
-        src.find((x) => kindOf(x)?.key === "music")?.id,
-      // "Remove the noise and add a gate" is two wishes; each part says on or off for itself.
-      parts = t.split(/[,.;]|\band\b|\bbut\b/),
-      controls: Control[] = wanted.flatMap((e): Control[] => {
-        const id = e === "duck" ? music : voice,
-          words = EFFECT_WORDS.find(([x]) => x === e)![1],
-          strength = OFF.test(parts.find((x) => words.test(x)) ?? t) ? "off" : "medium";
-        if (!id || (e === "duck" && !talker)) return [];
-        return [e === "duck" ? ["Effect", id, e, strength, talker!] : ["Effect", id, e, strength]];
-      });
+    const controls = effects;
     if (controls.length)
       return {
         panel: {
@@ -326,7 +379,7 @@ export function answerByRules(request: string, s: Scene): Answer {
       aim = aimOf(request);
     if (!levelOf(s.latest, voice, mix) || !against)
       return {
-        reply: `Record a check with ${N(voice)} on it first. Then its level can be measured against the others.`,
+        reply: `Record a check first. Then ${N(voice)}’s level can be measured against the others.`,
       };
     return {
       panel: {
@@ -405,5 +458,10 @@ export function answerByRules(request: string, s: Scene): Answer {
   if (!hit) return ask("I’m not sure what you want changed.");
   return rows.length
     ? { requirements: rows.map((r) => ({ ...r, confirmed: false })), reply: said.join(" ") }
-    : { reply: "That’s already what you asked for." };
+    : checkConfiguration(s.snapshot, s.assertions).some((c) => c.verdict === "fail")
+      ? {
+          reply:
+            "That’s already what you asked for, but OBS isn’t set up that way yet. Press the button on each block that needs it.",
+        }
+      : { reply: "That’s already what you asked for, and OBS is set up that way." };
 }

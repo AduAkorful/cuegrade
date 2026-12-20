@@ -4,7 +4,7 @@ import type { AudioSource } from "@/domain/schemas";
 import { huesFor, mentions } from "@/engine/names";
 import { ideas } from "@/openui/standard";
 import { recordedFor, sameWords } from "@/state/sample";
-import { actions, currentScene, useStore, useView } from "@/state/store";
+import { actions, currentScene, followable, useStore, useView } from "@/state/store";
 import { Icon, cx } from "./ui";
 
 /** Before a setup is open there are no real names yet, so everyday words light up instead. */
@@ -55,8 +55,14 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
   // leading, and the box names the best of them.
   const sample = s.mode === "fixture" && !!s.snapshot,
     recorded = sample ? recordedFor(s.snapshot!.configHash) : [],
-    ranked = [...new Set([...SHOWS.flatMap((x) => recorded.filter((t) => x.test(t))), ...recorded])],
-    all = !v ? FIRST : focus ? [...new Set([...ranked, ...ideas(currentScene())])].slice(0, 4) : [],
+    ranked = [...new Set([...SHOWS.flatMap((x) => recorded.filter((t) => x.test(t))), ...recorded])].filter(
+      followable,
+    ),
+    all = !v
+      ? FIRST
+      : focus
+        ? [...new Set([...ranked, ...ideas(currentScene())])].filter(followable).slice(0, 4)
+        : [],
     said = asked.sample === s.sampleId ? asked.said : [],
     hint = ranked.find((t) => SHOWS.some((x) => x.test(t)) && !said.some((x) => sameWords(x, t)));
   const ask = (t: string) => {
@@ -86,7 +92,7 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
   const tries =
     v && !r && !s.panel && !busy && !tips.length && !s.busy
       ? [...new Set([...ranked, ...ideas(currentScene())])]
-          .filter((t) => !said.some((x) => sameWords(x, t)))
+          .filter((t) => followable(t) && !said.some((x) => sameWords(x, t)))
           .slice(0, 3)
       : [];
   const pick = (run: () => void) => () => {
@@ -140,24 +146,27 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
             ))}
           </div>
         ) : r?.choices && r.choices.length > 1 ? (
-          <div className="ideas q">
+          // Guesses sit in the bar as buttons, like the requests to try, so they never cover a block.
+          <div className="ans pick">
             <p>
               {r.text}
               {s.gen.note && s.gen.source === "rules" ? <small> {s.gen.note}</small> : null}
             </p>
-            {r.choices.map((c) => (
-              <button type="button" key={c.label} onClick={pick(c.run)}>
-                {c.label}
+            <div className="opts">
+              {r.choices.map((c) => (
+                <button type="button" className="c" key={c.label} onClick={pick(c.run)}>
+                  {c.label}
+                </button>
+              ))}
+              {r.undo && (
+                <button type="button" onClick={r.undo}>
+                  Undo that
+                </button>
+              )}
+              <button type="button" onClick={actions.dismiss}>
+                Close
               </button>
-            ))}
-            {r.undo && (
-              <button type="button" onClick={r.undo}>
-                Undo that
-              </button>
-            )}
-            <button type="button" className="shut" onClick={actions.dismiss}>
-              Close
-            </button>
+            </div>
           </div>
         ) : r && !(s.panel && r.tone !== "bad") ? (
           <div className={cx("ans", r.tone)}>
@@ -208,11 +217,7 @@ export function Talk({ onHot }: { onHot: (ids: string[]) => void }) {
             autoComplete="off"
             value={text}
             placeholder={
-              hint
-                ? `Try “${hint}”`
-                : v
-                  ? "Tell Cuegrade what you want"
-                  : "Gameplay with my mic, but not my call"
+              hint ? `Try “${hint}”` : v ? "Tell Cuegrade what you want" : "My mic and game, not my call"
             }
             onChange={(e) => type(e.target.value)}
             onKeyDown={(e) => {

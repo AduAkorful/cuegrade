@@ -62,15 +62,20 @@ export const quietVoice = (r: Receipt | null, sources: AudioSource[], track: Tra
     .sort((a, b) => b.gapDb - a.gapDb)[0] ?? null;
 /** Which way a request asks a level to go, if it says. "Game drowns out Mic" names no direction for the source it starts with, so it doesn't count. */
 export function aimOf(request: string): "up" | "down" | null {
-  const t = request.toLowerCase();
+  const t = request.toLowerCase(),
+    sign = /(^|[\s(])([-+−])\s*\d+(?:\.\d+)?\s*(?:db|decibels?)\b/.exec(t);
+  // "to −20 dB" is where to end up, not which way; a sign alone says which way.
+  if (sign && !/\bto\s*[-+−]/.test(t)) return sign[2] === "+" ? "up" : "down";
   if (
-    /\b(too (loud|hot|much)|turn (\w+ ){0,2}down|down by|quieter|softer|lower|less loud|reduce|clipping|distort\w*)\b/.test(
+    /\b((too|so|very|really) (loud|hot)|too much|turn (\w+ ){0,2}down|down by|quieter|softer|lower|less loud|reduce|clipping|distort\w*)\b/.test(
       t,
     )
   )
     return "down";
   if (
-    /\b(too (quiet|low|soft)|turn (\w+ ){0,2}up|up by|louder|boost|raise|can'?t hear|barely hear)\b/.test(t)
+    /\b((too|so|very|really) (quiet|low|soft)|turn (\w+ ){0,2}up|up by|louder|boost|raise|can'?t hear|barely hear)\b/.test(
+      t,
+    )
   )
     return "up";
   return null;
