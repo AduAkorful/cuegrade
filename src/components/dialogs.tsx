@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 import { BY } from "./program";
-import { DEMO, RUN_LOCALLY } from "@/demo";
 import { TRACKS, type TrackNo } from "@/domain/schemas";
 import { IMPORT_MAX_BYTES, importSetup } from "@/obs/import";
 import { canPickFolder, clear, folderState, forgetFolder, pickFolder } from "@/media/evidence";
@@ -20,31 +19,7 @@ const Err = () => {
 };
 const text = (e: unknown) => (e instanceof Error ? e.message : "That didn’t work. Try again.");
 
-/** On the hosted demo, every way to connect leads here: a page on the internet shouldn't reach into your OBS. */
-function RunLocally() {
-  return (
-    <Modal title="Use your own OBS" onClose={actions.close}>
-      <p>
-        This is the online demo. It runs on recorded samples, so it never talks to an OBS. To check and fix
-        your own setup, run Cuegrade on the computer where OBS is. It takes three commands.
-      </p>
-      <p className="low">There it talks to OBS straight from your browser, on that computer only.</p>
-      <div className="bs">
-        <a className="b" href={RUN_LOCALLY} target="_blank" rel="noreferrer">
-          How to run it
-        </a>
-        <button type="button" className="b q" onClick={() => actions.open("import")}>
-          Import a setup instead
-        </button>
-      </div>
-    </Modal>
-  );
-}
 function Connect() {
-  if (DEMO) return <RunLocally />;
-  return <ConnectObs />;
-}
-function ConnectObs() {
   const { busy, stale, mode } = useStore(),
     [url, setUrl] = useState("ws://127.0.0.1:4455"),
     [pw, setPw] = useState("");

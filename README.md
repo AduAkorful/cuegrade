@@ -12,7 +12,7 @@ _The proof screen, running against a disposable OBS. Each block lights up only i
 
 You don't need OBS or a key. Open the online demo at **https://cuegrade-rho.vercel.app**, or run the three commands under [Quick start](#quick-start) and open http://127.0.0.1:4310, then pick a sample. The answers in the samples are real model output, recorded against a real OBS.
 
-The online demo doesn't call the AI or connect to an OBS. Anything the samples have no recorded answer for is matched by simple rules. To use your own OBS and live answers, run it on your computer.
+Whatever you type in the online demo goes to the AI live. **Connect OBS** reaches the OBS on your own computer straight from your browser, which may ask you to allow it first.
 
 **An interview**, where the guest was never recorded:
 
@@ -25,7 +25,7 @@ The online demo doesn't call the AI or connect to an OBS. Anything the samples h
 1. Press **Put Game back**, then **Take it off** for Discord, then **Record a check**.
 2. The check finds Mic 12 dB under Game. Press **Level it** to see both levels side by side and the 12 dB it would add.
 
-Each request gets its own screen: a grid, a curve or level bars, depending on what you asked. Requests the samples have no recorded answer for are matched by simple rules, and the app says so.
+Each request gets its own screen: a grid, a curve or level bars, depending on what you asked. Requests the samples have no recorded answer for are answered by the AI live.
 
 ## The problem
 

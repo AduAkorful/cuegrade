@@ -1,14 +1,11 @@
 import { generateSystemPrompt } from "@openuidev/lang-core";
 import { AppError } from "@/domain/errors";
-import { DEMO } from "@/demo";
 import { EXAMPLES, PREAMBLE, RULES } from "@/openui/prompt";
 import spec from "@/openui/generated/spec.json";
 import fullPrompt from "@/openui/generated/system-prompt.json";
 
 const GATEWAY = "https://api.thesys.dev/v1";
 export function provider() {
-  // The public demo never calls a model, even if a key was set on it by mistake.
-  if (DEMO) return null;
   const custom = process.env.CUEGRADE_BASE_URL,
     key = custom ? process.env.CUEGRADE_API_KEY : process.env.THESYS_API_KEY;
   if (!key) return null;

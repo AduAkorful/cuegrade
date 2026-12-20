@@ -273,14 +273,10 @@ function Start() {
           {[0, 1, 2, 3].map((i) => (
             <i key={i} aria-hidden="true" />
           ))}
-          <span className="b">{DEMO ? "Use my OBS" : "Connect OBS"}</span>
+          <span className="b">Connect OBS</span>
         </button>
         <span>
-          <strong>My own OBS</strong>
-          {DEMO
-            ? "Run Cuegrade on your computer to check your own setup."
-            : "A block for each of your sources."}{" "}
-          Or{" "}
+          <strong>My own OBS</strong>A block for each of your sources. Or{" "}
           <button className="link" onClick={() => actions.open("import")}>
             import a setup
           </button>

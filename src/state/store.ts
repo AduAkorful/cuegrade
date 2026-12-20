@@ -12,7 +12,6 @@ import type {
 } from "@/domain/schemas";
 import { contractHash } from "@/domain/hash";
 import { AppError } from "@/domain/errors";
-import { DEMO } from "@/demo";
 import { applyOperations, checkConfiguration } from "@/engine/routes";
 import { draftFrom, mergeWishes, mixTrack, observed, setCell, setWant, solos, wantOf } from "@/engine/wishes";
 import type { MonitorChoice } from "@/engine/planner";
@@ -1154,11 +1153,9 @@ async function generate(request: string) {
     const first = !toldRules;
     toldRules = true;
     return rules(
-      !first
-        ? "Matched by simple rules, not the AI."
-        : DEMO
-          ? "This online demo doesn’t call the AI, so simple rules matched your words. Run Cuegrade on your computer with a key for live answers."
-          : "No AI model is set up on this copy, so simple rules matched your words.",
+      first
+        ? "No AI model is set up on this copy, so simple rules matched your words."
+        : "Matched by simple rules, not the AI.",
     );
   }
   let repair: { program: string; problems: string[] } | undefined;

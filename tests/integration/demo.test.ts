@@ -1,35 +1,20 @@
-/** The hosted demo must never reach a model, even when a key is set on it by mistake. */
+/** The hosted demo answers with the AI like any other copy: the flag only changes wording. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const load = async (demo: string | undefined) => {
   vi.resetModules();
-  vi.stubEnv("THESYS_API_KEY", "a-key-that-must-not-be-used");
+  vi.stubEnv("THESYS_API_KEY", "a-key");
   if (demo !== undefined) vi.stubEnv("NEXT_PUBLIC_CUEGRADE_DEMO", demo);
-  return {
-    provider: await import("@/server/provider"),
-    caps: await import("../../app/api/capabilities/route"),
-  };
+  return await import("@/server/provider");
 };
-afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.restoreAllMocks();
-});
+afterEach(() => vi.unstubAllEnvs());
 
 describe("hosted demo", () => {
-  it("says no model is set up, and refuses to generate without calling out", async () => {
-    const m = await load("1"),
-      out = vi.spyOn(globalThis, "fetch");
-    expect(m.provider.provider()).toBeNull();
-    expect(await (await m.caps.GET()).json()).toEqual({ model: null });
-    await expect(
-      m.provider.streamProgram("make it warmer", new AbortController().signal),
-    ).rejects.toMatchObject({
-      code: "NO_PROVIDER",
-    });
-    expect(out).not.toHaveBeenCalled();
+  it("uses the key it was given, switched on or not", async () => {
+    for (const d of ["1", "0", undefined]) expect((await load(d)).provider()?.key).toBe("a-key");
   });
-  it("changes nothing when it isn't switched on", async () => {
-    expect((await load(undefined)).provider.provider()?.key).toBe("a-key-that-must-not-be-used");
-    expect((await load("0")).provider.provider()).not.toBeNull();
+  it("uses the model it was told to", async () => {
+    vi.stubEnv("CUEGRADE_MODEL", "openai/gpt-6-luna");
+    expect((await load("1")).provider()?.model).toBe("openai/gpt-6-luna");
   });
 });
